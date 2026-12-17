@@ -1,5 +1,5 @@
 # Flightboard — Master Project Document
-**Last Updated:** March 13, 2026 (through Chat 1)
+**Last Updated:** December 17, 2026 (split-flap rebuild)
 **Developer:** Chris Stinson, CHS Consulting, LLC
 **Client / Owner:** Personal project — Chris Stinson
 
@@ -26,71 +26,70 @@ A live flight information display board for any airport, designed to be shown on
 | Component | Technology | Notes |
 |-----------|-----------|-------|
 | Frontend | Pure HTML/CSS/JavaScript | Single-file app (`index.html`), no build process |
-| Styling | Custom CSS + CSS Grid | TV-optimized: pure black background, bold white text |
-| Fonts | Google Fonts | Orbitron (headers/clock), Share Tech Mono (data rows) |
-| Flight Data | AviationStack API (Free tier) | 500 requests/month, HTTP only on free plan |
-| CORS Proxy | Multi-proxy fallback system | codetabs.com → corsproxy.io → allorigins.win |
-| Airline Logos | Kiwi.com Images API | Free, no key — `https://images.kiwi.com/airlines/64/{IATA}.png` |
-| Hosting | GitHub Pages | https://caterpillarkiller.github.io/flightboard/ |
+| Styling | HTML canvas + CSS | The canvas draws every flap; CSS covers the controls only |
+| Fonts | Google Fonts | Roboto Condensed Bold |
+| Flight Data | AviationStack API (Free tier) | 100 requests/month (official pricing page, checked December 2026) |
+| Sound | Web Audio API | Every click is synthesised; there are no audio files |
+| API Proxy | Cloudflare Worker `aviationstack-proxy` | Adds the API key. Forwards only `dep_iata`, `arr_iata` and `limit` |
+| Airline Logos | Kiwi.com Images API | Free, no key — `https://images.kiwi.com/airlines/128x128/{IATA}.png` |
+| Hosting | GitHub Pages | https://flightboard.chs-consulting.com |
 | Version Control | GitHub Desktop | Chris uses GUI — do NOT suggest CLI git |
 | Code Editor | VS Code | Primary development environment |
 
-**Brand Colors:**
+**Board Colors:** (`COLORS` in the script)
 ```
---bg-primary:    #000000  ← Pure black background (TV-optimized, OLED-friendly)
---bg-secondary:  #0a0a0a  ← Deep gray for containers
---accent-yellow: #ffd700  ← Gold — primary accent, active states, highlights
---accent-orange: #ff6b35  ← Orange — secondary accent, warnings, delayed flights
---text-white:    #ffffff  ← All primary text, ALWAYS bold
---text-muted:    #cccccc  ← Secondary text, labels
+#000000  ← Page background. Pure black, always (TV and OLED)
+#f4f1e8  ← White flaps: times, places, gates, normal remarks
+#f2b81b  ← Amber: title, flight numbers, column labels, delayed, diverted
+#63d267  ← Green: in air, departed, landed
+#ff5a4d  ← Red: cancelled
 ```
 
-**Environment Variables:** None. All config is hardcoded in `index.html` JavaScript.
-- API key is in source code — acceptable for a free-tier personal project
-- No `.env` file exists or is needed
+**API key:** a secret in the Cloudflare Worker. It must never go back into `index.html`.
 
 **Local dev:** Open `index.html` directly in browser, or `python -m http.server 8000` → http://localhost:8000
 
 
-**Live URL:** https://caterpillarkiller.github.io/flightboard/
+**Live URL:** https://flightboard.chs-consulting.com
 
 ---
 
 ## What's Working Right Now
 
-- ✅ Live flight data loads from AviationStack via CORS proxy
-- ✅ Multi-proxy fallback (tries 3 proxies automatically if one fails)
-- ✅ Departures, Arrivals, and All Flights views
-- ✅ Airport code input with Enter key support
-- ✅ Geolocation detects user location and suggests 3 nearest airports
-- ✅ Clickable airport suggestions auto-load flights
-- ✅ Digital clock updates every second with timezone display
-- ✅ Auto-refresh toggle (default OFF) — refreshes every 15 min when ON
-- ✅ Active/in-flight flights highlighted in gold and sorted to top
-- ✅ Flights sorted: active first, then ascending by time
-- ✅ Airline names database expanded to 50+ carriers (majors, regional, cargo, international)
-- ✅ Airline logos from Kiwi.com (hides gracefully if image fails to load)
-- ✅ Status badges color-coded: Scheduled (blue), Boarding (yellow/blink), Departed (green), Delayed (orange), Cancelled (red)
-- ✅ Flight status correctly maps AviationStack values to display labels
-- ✅ XX flights displayed as "Military / General Aviation" (Charleston-specific context)
-- ✅ Mobile responsive layout (grid collapses at 768px)
-- ✅ Deployed and loading correctly at base GitHub Pages URL
+- ✅ Split-flap board: every character is its own module that flips forwards through a fixed drum until it reaches its letter
+- ✅ Split-flap sound, matched to the flaps that are falling (browsers need one click or key press first)
+- ✅ Flap title, city and clock; the clock shows the airport's local time
+- ✅ Departures, Arrivals and All flights views, in time order
+- ✅ Old flights drop off every minute without an API call
+- ✅ Codeshares merged into the flight that operates them
+- ✅ Regional flights shown under the airline on the ticket (OH5390 appears as AA 5390)
+- ✅ Delays of 15 minutes or more show the new time
+- ✅ "Show departed" adds flights that have left to the departures view (off by default)
+- ✅ "Military / Gen Aviation" checkbox (on by default) shows or hides flights with no airline code, plus NetJets and Flexjet
+- ✅ Page buttons when there are more flights than rows
+- ✅ Full screen mode hides the controls and pointer after 5 seconds
+- ✅ Nearest-airport suggestions from the browser's location
+- ✅ 5-minute in-memory cache, 10-second gap between API loads
+- ✅ Auto-refresh toggle (default OFF), every 30 minutes when ON
+- ✅ XX flights displayed as "Military / Gen Aviation" (Charleston-specific context)
+- ✅ Phone layout with fewer columns
+- ✅ Hidden table with the same content for screen readers
 
 ---
 
-## What Is NOT Done Yet
+## Known Limits
 
-- ❌ No caching of API results — if the 500/month limit runs out, no fallback data
-- ❌ No client-side result caching (considered for future if API limit becomes an issue)
+- ❌ One API call returns at most 100 rows, and codeshares use up many of them. In a test on December 17, 2026, Charleston returned 63 real flights and Frankfurt 37, so busy airports are incomplete
+- ❌ The API never reports "boarding", so the board does not show it
 
 ---
 
 ## Architecture Notes
 
 - **Single-file app** — all HTML, CSS, and JS lives in `index.html`. This is intentional. Do not suggest splitting into separate files or adding a build process.
-- **Client-side only** — no backend, no server, no database. Do not suggest adding any of these.
-- **CORS proxy required** — AviationStack free tier uses HTTP. Browsers block mixed HTTP/HTTPS requests, so a proxy rewrites the request. Three proxies are tried in order; the last successful one is remembered for the session.
-- **Auto-refresh defaults to OFF** — this is intentional to protect the 100 req/month API quota. Do not change the default.
+- **No backend beyond the Worker** — the Cloudflare Worker exists only to hide the API key. Do not add other servers or a database.
+- **Times are airport-local** — AviationStack labels local times `+00:00`. Never pass them to `new Date()` and read local hours; use `wallTime()` and `wallNow()`.
+- **Auto-refresh defaults to OFF** — this is intentional to protect the 100 requests/month API quota. Do not change the default.
 - **XX flight codes are NOT errors** — Charleston shares runways with Joint Base Charleston. ~16% of operations are military (C-17s and other military aircraft). These show as "XX" in the civilian AviationStack API. This is normal and expected. Do not filter them out.
 
 ---
@@ -111,26 +110,25 @@ flightboard/
 
 ## AviationStack API — Key Details
 
-- **Free tier:** 100 requests/month, HTTP only (no HTTPS on free plan)
-- **API Key:** Hardcoded in `index.html` as `AVIATIONSTACK_API_KEY`
+- **Free tier:** 100 requests/month. The Worker calls it over HTTP
+- **API Key:** Worker secret `AVIATIONSTACK_KEY`
 - **Endpoint:** `http://api.aviationstack.com/v1/flights`
-- **Limit param:** Set to 100 for departures/arrivals, 50 each when fetching "all"
+- **Limit param:** 100 per call. "All flights" makes two calls
 
 **Flight status values from the API:**
-| API Value | Displayed As | Style |
+| API Value | Displayed As | Color |
 |-----------|-------------|-------|
-| `active` or `en-route` | In Flight | Green, highlighted row |
-| `landed` | Arrived | Green |
+| `active` | Departed (departures) or In Air (arrivals) | Green |
+| `landed` | Landed, for 30 minutes | Green |
 | `cancelled` | Cancelled | Red |
-| `incident` | Delayed | Orange |
-| `diverted` | Diverted | Orange |
-| `scheduled` (default) | Scheduled | Blue |
-| Has delay field > 0 | Delayed | Orange |
+| `incident` | Delayed | Amber |
+| `diverted` | Diverted | Amber |
+| `scheduled` or empty | Scheduled | White |
+| Delay of 15 minutes or more | Delayed, with the new time | Amber |
 
 **Null field handling:**
-- `flight.departure.gate` → shows "TBA"
-- `flight.aircraft.registration` → shows "N/A"
-- `flight.airline.iata` = "XX" → shows "Military / General Aviation"
+- No gate → blank. The gate is always the one at the airport on the board
+- No airline → "Military / Gen Aviation", flight "XX"
 
 ---
 
@@ -139,7 +137,9 @@ flightboard/
 | Approach | Why Abandoned |
 |----------|--------------|
 | `airport-ticker.html` as filename | GitHub Pages requires `index.html` at root to serve the base URL |
-| 2-minute auto-refresh (120 sec interval) | Would burn through 100/month API quota in ~7 hours of use; replaced with 15-min interval defaulting to OFF |
+| Three public CORS proxies | They exposed the API key; replaced by the Cloudflare Worker |
+| One panel per field with a painted split line | Nothing flipped and there was no sound; replaced by one module per character |
+| 2-minute auto-refresh (120 sec interval) | Would burn through 100/month API quota in ~7 hours of use; replaced with a 30-min interval defaulting to OFF |
 
 ---
 
@@ -147,7 +147,7 @@ flightboard/
 
 1. Converting to React, Vue, or any JS framework
 2. Adding a build process (Webpack, Vite, etc.)
-3. Creating a backend server
+3. Creating a backend server (the existing Cloudflare Worker is the one exception)
 4. Upgrading to AviationStack paid plan
 5. Using `localStorage` or `sessionStorage`
 6. Switching from GitHub Pages to another host
@@ -162,9 +162,7 @@ flightboard/
 
 ## Immediate Next Steps (In Priority Order)
 
-1. **Ask Chris what he'd like to change or add** — no pending tasks from Chat 1; project is in a working, deployed state
-2. **Possible future: client-side caching** — if API quota becomes an issue, cache results for 60 seconds to reduce calls
-3. **Possible future: add more airports** to the `majorAirports` suggestion array if Chris tracks other locations
+1. Restrict the Worker to the board's own site and cache its answers, so strangers can't use up the quota
 
 ---
 

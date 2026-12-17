@@ -27,7 +27,7 @@ This report supersedes the March 13 version and adds 3 newly identified vulnerab
 
 ### 1. Hardcoded API Key Exposed in Client-Side Code
 **Location:** `index.html` line 654
-**Code:** `const AVIATIONSTACK_API_KEY = '8d972ea55bf625f3baf55a32910ec047';`
+**Code:** `const AVIATIONSTACK_API_KEY = '[REDACTED: key deleted December 2026]';`
 
 The AviationStack API key is embedded directly in client-side JavaScript, visible to anyone viewing page source. This key can be used by malicious actors to make unauthorized API calls, exhaust rate limits, and incur unexpected charges. **This key should be considered compromised.**
 

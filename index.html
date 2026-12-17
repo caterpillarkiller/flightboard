@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <!--
         CSP: 'unsafe-inline' is required because this is a single-file app with no build process.
-        Even with unsafe-inline, this CSP still blocks external script injection, untrusted
-        connect-src origins, and limits img/font sources to known-good hosts.
+        It still blocks external scripts and limits where data, images and fonts can come from.
+        Sound needs no media source: every click is synthesised in the browser.
     -->
     <meta http-equiv="Content-Security-Policy" content="
         default-src 'self';
@@ -17,716 +17,174 @@
         connect-src https://aviationstack-proxy.mute-bar-c9e9.workers.dev;
     ">
     <title>Flight Board</title>
-    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&family=Roboto+Condensed:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;700&display=swap" rel="stylesheet">
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
 
         :root {
-            --bg-primary: #0a0a0a;
-            --bg-flap: #1a1a1a;
-            --bg-flap-light: #222222;
-            --accent-amber: #e8a910;
-            --accent-amber-dim: #b8860b;
-            --text-white: #d4d0c8;
-            --text-bright: #f0ece4;
-            --text-muted: #888880;
-            --split-line: #111111;
-            --row-border: #2a2a2a;
-            --status-green: #3da63d;
-            --status-red: #c43c3c;
-            --status-orange: #d4851a;
-            --status-blue: #4a8ab5;
-            --status-yellow: #c4a825;
+            --amber: #f2b81b;
+            --amber-dim: #8f6c10;
+            --text: #f0ece4;
+            --muted: #8f8f88;
+            --line: #2a2a2a;
+            --orange: #ff9a3c;
         }
+
+        html, body { height: 100%; }
 
         body {
-            font-family: 'Roboto Mono', monospace;
-            background: var(--bg-primary);
-            min-height: 100vh;
-            color: var(--text-white);
-            overflow-x: hidden;
-        }
-
-        .container {
-            max-width: 1500px;
-            margin: 0 auto;
-            padding: 12px 20px;
-        }
-
-        /* ── COMPACT HEADER ── */
-        header {
             display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 8px 16px;
-            margin-bottom: 12px;
-            background: var(--bg-flap);
-            border-radius: 4px;
-            border-bottom: 2px solid var(--accent-amber-dim);
-            flex-wrap: wrap;
-            gap: 8px;
+            flex-direction: column;
+            background: #000;
+            color: var(--text);
+            font-family: 'Roboto Condensed', 'Arial Narrow', Arial, sans-serif;
+            overflow: hidden;
         }
 
-        .header-left {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-        }
+        /* ── BOARD ── the canvas draws every flap; see "SPLIT-FLAP BOARD" in the script */
+        #boardArea { flex: 1 1 auto; min-height: 0; position: relative; }
+        #board { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
-        .header-title {
-            font-family: 'Roboto Condensed', sans-serif;
-            font-size: 1.1rem;
-            font-weight: 700;
-            color: var(--accent-amber);
-            text-transform: uppercase;
-            letter-spacing: 3px;
-        }
-
-        .digital-clock {
-            font-family: 'Roboto Mono', monospace;
-            font-size: 1.1rem;
-            font-weight: 700;
-            color: var(--text-bright);
-            letter-spacing: 2px;
-        }
-
-        .timezone-info {
-            font-size: 0.7rem;
-            color: var(--text-muted);
-            letter-spacing: 1px;
-        }
-
-        .header-right {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .location-info {
-            font-size: 0.7rem;
-            color: var(--accent-amber-dim);
-        }
-
-        .suggested-airports {
-            display: flex;
-            gap: 6px;
-        }
-
-        .airport-suggestion {
-            padding: 4px 10px;
-            background: transparent;
-            border: 1px solid var(--accent-amber-dim);
-            border-radius: 2px;
-            color: var(--accent-amber);
-            cursor: pointer;
-            font-family: 'Roboto Mono', monospace;
-            font-size: 0.7rem;
-            font-weight: 700;
-            transition: all 0.2s ease;
-            letter-spacing: 1px;
-        }
-
-        .airport-suggestion:hover {
-            background: var(--accent-amber);
-            color: #000;
-        }
-
-        /* ── CONTROLS BAR ── */
+        /* ── CONTROLS ── */
         .controls {
+            flex: 0 0 auto;
             display: flex;
-            gap: 10px;
-            align-items: center;
-            margin-bottom: 12px;
-            padding: 10px 16px;
-            background: var(--bg-flap);
-            border-radius: 4px;
             flex-wrap: wrap;
-        }
-
-        .controls label {
-            font-family: 'Roboto Condensed', sans-serif;
-            font-size: 0.7rem;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 2px;
-        }
-
-        .control-group {
-            display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 8px 16px;
+            padding: 8px 16px;
+            border-top: 1px solid var(--line);
+            font-size: 0.85rem;
+            transition: opacity 0.4s;
         }
 
-        .controls input, .controls select {
-            font-family: 'Roboto Mono', monospace;
-            padding: 6px 10px;
-            font-size: 0.85rem;
+        .control-group { display: flex; align-items: center; gap: 6px; }
+        .controls label { color: var(--muted); }
+
+        .controls input[type="text"], .controls select, .btn {
+            font: inherit;
             font-weight: 700;
-            border: 1px solid #333;
-            background: #111;
-            color: var(--text-bright);
+            height: 32px;
+            padding: 0 10px;
+            border: 1px solid #444;
             border-radius: 2px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
+            background: #111;
+            color: var(--text);
             color-scheme: dark;
         }
 
-        .controls input:-webkit-autofill,
-        .controls input:-webkit-autofill:hover,
-        .controls input:-webkit-autofill:focus {
-            -webkit-box-shadow: 0 0 0 30px #111 inset !important;
-            -webkit-text-fill-color: var(--text-bright) !important;
-            border: 1px solid #333;
+        #airportCode { width: 64px; text-transform: uppercase; }
+        #airportCode::placeholder { color: #777; }
+        .controls input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--amber); }
+
+        .btn { cursor: pointer; }
+        .btn:hover { border-color: var(--amber); }
+        .btn.primary { background: var(--amber); border-color: var(--amber); color: #000; }
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        .controls :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+        .suggested-airports { display: flex; gap: 6px; }
+        #status { margin-left: auto; color: var(--muted); }
+        #status.problem { color: var(--orange); }
+        #apiCallCount { color: var(--muted); }
+        #apiCallCount.problem { color: var(--orange); }
+        [hidden] { display: none !important; }
+
+        /* Full screen on a TV: the controls and the pointer disappear when nobody is using them */
+        body.idle { cursor: none; }
+        body.idle .controls { opacity: 0; }
+
+        @media (max-width: 700px) {
+            .controls { padding: 8px 10px; gap: 8px 12px; }
+            .controls input[type="text"], .controls select { font-size: 16px; } /* stops iOS zooming in */
+            #status { margin-left: 0; flex-basis: 100%; }
         }
 
-        .controls input:focus, .controls select:focus {
-            outline: none;
-            border-color: var(--accent-amber);
-        }
-
-        .controls select option {
-            background: #111;
-            color: var(--text-bright);
-        }
-
-        .controls input::placeholder {
-            color: #555;
-            text-transform: uppercase;
-        }
-
-        .btn {
-            font-family: 'Roboto Condensed', sans-serif;
-            padding: 6px 16px;
-            font-size: 0.8rem;
-            font-weight: 700;
-            border: none;
-            background: var(--accent-amber);
-            color: #000;
-            cursor: pointer;
-            text-transform: uppercase;
-            letter-spacing: 2px;
-            border-radius: 2px;
-            transition: all 0.2s;
-        }
-
-        .btn:hover {
-            background: var(--text-bright);
-        }
-
-        .btn:active {
-            transform: scale(0.98);
-        }
-
-        .btn:disabled {
-            opacity: 0.4;
-            cursor: not-allowed;
-            transform: none;
-        }
-
-        .btn:disabled:hover {
-            background: var(--accent-amber);
-        }
-
-        /* Toggle switch */
-        .toggle-group {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            margin-left: auto;
-        }
-
-        .toggle-label {
-            font-size: 0.7rem;
-            color: var(--text-muted);
-            font-family: 'Roboto Condensed', sans-serif;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-        }
-
-        .toggle-switch {
-            position: relative;
-            width: 36px;
-            height: 18px;
-            cursor: pointer;
-        }
-
-        .toggle-switch input {
-            opacity: 0;
-            width: 0;
-            height: 0;
-        }
-
-        .toggle-slider {
-            position: absolute;
-            inset: 0;
-            background: #333;
-            border-radius: 9px;
-            transition: 0.3s;
-        }
-
-        .toggle-slider::before {
-            content: '';
-            position: absolute;
-            height: 14px;
-            width: 14px;
-            left: 2px;
-            bottom: 2px;
-            background: #888;
-            border-radius: 50%;
-            transition: 0.3s;
-        }
-
-        .toggle-switch input:checked + .toggle-slider {
-            background: var(--accent-amber-dim);
-        }
-
-        .toggle-switch input:checked + .toggle-slider::before {
-            transform: translateX(18px);
-            background: var(--accent-amber);
-        }
-
-        /* ── SPLIT-FLAP BOARD ── */
-        .board-container {
-            background: #0d0d0d;
-            border-radius: 6px;
-            padding: 0;
-            overflow: hidden;
-            border: 2px solid #1a1a1a;
-            box-shadow:
-                0 4px 24px rgba(0,0,0,0.8),
-                inset 0 1px 0 rgba(255,255,255,0.02);
-        }
-
-        .board-header {
-            display: grid;
-            grid-template-columns: 0.9fr 0.7fr 2fr 0.8fr 0.5fr 0.9fr;
-            gap: 3px;
-            padding: 8px 6px 6px;
-            background: #0a0a0a;
-            border-bottom: 2px solid var(--accent-amber-dim);
-        }
-
-        .board-header div {
-            text-align: center;
-            font-family: 'Roboto Condensed', sans-serif;
-            font-size: 0.7rem;
-            font-weight: 700;
-            color: var(--accent-amber);
-            text-transform: uppercase;
-            letter-spacing: 2px;
-            padding: 4px 0;
-        }
-
-        #flightBoard {
-            max-height: calc(100vh - 200px);
-            overflow-y: auto;
-            scrollbar-width: thin;
-            scrollbar-color: #333 #111;
-        }
-
-        #flightBoard::-webkit-scrollbar {
-            width: 6px;
-        }
-
-        #flightBoard::-webkit-scrollbar-track {
-            background: #111;
-        }
-
-        #flightBoard::-webkit-scrollbar-thumb {
-            background: #333;
-            border-radius: 3px;
-        }
-
-        /* ── SPLIT-FLAP ROW ── */
-        .flight-row {
-            display: grid;
-            grid-template-columns: 0.9fr 0.7fr 2fr 0.8fr 0.5fr 0.9fr;
-            gap: 3px;
-            padding: 2px 6px;
-            background: #0d0d0d;
-            border-bottom: 1px solid #151515;
-            animation: rowAppear 0.3s ease-out backwards;
-        }
-
-        @keyframes rowAppear {
-            from { opacity: 0; }
-            to { opacity: 1; }
-        }
-
-        .flight-row.in-air-row {
-            background: #0d1205;
-        }
-
-        .flight-row.in-air-row .flap-cell {
-            border-color: #1a2a10;
-        }
-
-        /* ── INDIVIDUAL FLAP CELL ── */
-        .flap-cell {
-            background: var(--bg-flap);
-            border: 1px solid #252525;
-            border-radius: 2px;
-            padding: 6px 8px;
-            text-align: center;
-            font-size: 0.9rem;
-            font-weight: 700;
-            color: var(--text-bright);
-            letter-spacing: 1px;
-            position: relative;
-            overflow: hidden;
-            min-height: 34px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            /* The signature split-flap horizontal line */
-            background-image: linear-gradient(
-                to bottom,
-                var(--bg-flap) 0%,
-                var(--bg-flap) 48%,
-                var(--split-line) 48%,
-                var(--split-line) 52%,
-                var(--bg-flap-light) 52%,
-                var(--bg-flap-light) 100%
-            );
-            /* Subtle top/bottom shadow like physical flaps */
-            box-shadow:
-                inset 0 1px 0 rgba(255,255,255,0.04),
-                inset 0 -1px 0 rgba(0,0,0,0.3);
-        }
-
-        .flap-cell.airline-cell {
-            font-size: 0.75rem;
-            letter-spacing: 0.5px;
-            color: var(--text-white);
-            gap: 6px;
-            justify-content: flex-start;
-            text-align: left;
-            padding-left: 6px;
-            overflow: hidden;
-            white-space: nowrap;
-            text-overflow: ellipsis;
-        }
-
-        .airline-logo {
-            width: 22px;
-            height: 22px;
-            object-fit: contain;
-            background: white;
-            border-radius: 2px;
-            padding: 2px;
-            flex-shrink: 0;
-        }
-
-        .flap-cell.flight-num-cell {
-            color: var(--accent-amber);
-            font-weight: 700;
-            font-size: 0.9rem;
-        }
-
-        .flap-cell.route-cell {
-            font-size: 0.8rem;
-            letter-spacing: 0.5px;
-            justify-content: center;
-            text-align: center;
-            padding-left: 8px;
-            padding-right: 8px;
-        }
-
-        .flap-cell.route-cell .route-arrow {
-            color: var(--accent-amber-dim);
-            margin: 0 4px;
-            flex-shrink: 0;
-        }
-
-        .flap-cell.route-cell .route-code {
-            color: var(--text-muted);
-            font-size: 0.7rem;
-        }
-
-        .flap-cell.time-cell {
-            font-size: 0.95rem;
-            font-weight: 700;
-            color: var(--text-bright);
-        }
-
-        .flap-cell.gate-cell {
-            font-size: 0.85rem;
-            color: var(--text-white);
-        }
-
-        /* ── STATUS FLAP ── */
-        .flap-cell.status-cell {
-            font-size: 0.7rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 1.5px;
-        }
-
-        .flap-cell.status-cell.status-scheduled {
-            color: var(--status-blue);
-        }
-
-        .flap-cell.status-cell.status-boarding {
-            color: var(--status-yellow);
-            animation: flapBlink 2s ease-in-out infinite;
-        }
-
-        .flap-cell.status-cell.status-in-air {
-            color: var(--status-green);
-        }
-
-        .flap-cell.status-cell.status-landed {
-            color: var(--status-green);
-        }
-
-        .flap-cell.status-cell.status-delayed {
-            color: var(--status-orange);
-        }
-
-        .flap-cell.status-cell.status-cancelled {
-            color: var(--status-red);
-        }
-
-        @keyframes flapBlink {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.4; }
-        }
-
-        /* ── LOADING / EMPTY STATES ── */
-        .loading {
-            text-align: center;
-            padding: 40px;
-            color: var(--text-muted);
-            font-size: 0.9rem;
-        }
-
-        .spinner {
-            display: inline-block;
-            width: 30px;
-            height: 30px;
-            border: 3px solid #222;
-            border-top-color: var(--accent-amber);
-            border-radius: 50%;
-            animation: spin 1s linear infinite;
-            margin-bottom: 12px;
-        }
-
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
-
-        .error {
-            text-align: center;
-            padding: 30px;
-            background: rgba(196, 60, 60, 0.08);
-            border: 1px solid #3a1a1a;
-            border-radius: 4px;
-            color: var(--status-red);
-            font-size: 0.85rem;
-            margin: 10px;
-        }
-
-        .error a {
-            color: var(--accent-amber);
-        }
-
-        .no-flights {
-            text-align: center;
-            padding: 40px;
-            color: var(--text-muted);
-            font-size: 0.85rem;
-            letter-spacing: 1px;
-        }
-
-        .demo-badge {
-            display: inline-block;
-            padding: 2px 8px;
-            background: var(--accent-amber-dim);
-            color: #000;
-            font-size: 0.6rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 2px;
-            border-radius: 2px;
-            margin-left: 8px;
-            vertical-align: middle;
-        }
-
-        .refresh-info {
-            font-size: 0.65rem;
-            color: var(--text-muted);
-            letter-spacing: 1px;
-        }
-
-        .api-warning {
-            font-size: 0.65rem;
-            color: var(--status-orange);
-            letter-spacing: 1px;
-        }
-
-        /* ── MOBILE 768px ── */
-        @media (max-width: 768px) {
-            header {
-                flex-direction: column;
-                align-items: flex-start;
-            }
-
-            .controls {
-                flex-direction: column;
-                align-items: flex-start;
-            }
-
-            .toggle-group {
-                margin-left: 0;
-            }
-
-            .board-header, .flight-row {
-                grid-template-columns: 1fr;
-                gap: 2px;
-            }
-
-            .board-header {
-                display: none;
-            }
-
-            .flap-cell::before {
-                content: attr(data-label);
-                font-weight: 700;
-                color: var(--accent-amber);
-                margin-right: 8px;
-                font-size: 0.65rem;
-                min-width: 70px;
-                text-align: left;
-            }
-
-            .flap-cell {
-                justify-content: flex-start;
-            }
-
-            .flap-cell.airline-cell {
-                justify-content: flex-start;
-            }
-        }
-
-        /* ── MOBILE 480px (small phones) ── */
-        @media (max-width: 480px) {
-            .header-title { font-size: 0.9rem; letter-spacing: 1px; }
-            .digital-clock { font-size: 0.9rem; }
-            .controls input, .controls select { font-size: 0.75rem; padding: 4px 8px; }
-            .btn { padding: 4px 12px; font-size: 0.75rem; }
-            .container { padding: 8px 10px; }
-        }
-
-        /* Screen-reader only utility */
         .sr-only {
             position: absolute;
             width: 1px;
             height: 1px;
-            padding: 0;
             margin: -1px;
             overflow: hidden;
-            clip: rect(0,0,0,0);
-            border: 0;
+            clip-path: inset(50%);
+            white-space: nowrap;
         }
     </style>
 </head>
 <body>
-    <div class="container" role="main">
-        <!-- ── COMPACT HEADER ── -->
-        <header role="banner">
-            <div class="header-left">
-                <span class="header-title" aria-label="Flight Board">✈ Flight Board</span>
-                <span class="digital-clock" id="digitalClock" aria-label="Current time" aria-live="off">00:00:00</span>
-                <span class="timezone-info" id="timezoneInfo" aria-label="Timezone"></span>
-            </div>
-            <div class="header-right">
-                <span class="location-info" id="locationInfo" aria-label="Nearest airport"></span>
-                <div class="suggested-airports" id="suggestedAirports" aria-label="Suggested airports"></div>
-            </div>
-        </header>
+    <main id="boardArea">
+        <h1 class="sr-only">Flight Board</h1>
+        <canvas id="board" aria-hidden="true"></canvas>
+        <!-- Same content as the canvas, for screen readers -->
+        <table class="sr-only">
+            <caption id="tableCaption"></caption>
+            <thead><tr><th>Time</th><th>Airline</th><th>Flight</th><th>To / From</th><th>Gate</th><th>Remarks</th></tr></thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+    </main>
 
-        <!-- ── CONTROLS ── -->
-        <div class="controls" role="search" aria-label="Flight search controls">
-            <div class="control-group">
-                <label for="airportCode">Airport</label>
-                <input type="text" id="airportCode" placeholder="IATA" maxlength="4" style="width: 80px;"
-                       aria-label="Airport IATA code (3-4 letters)" autocomplete="off" spellcheck="false">
-            </div>
+    <div class="controls" id="controls">
+        <div class="control-group">
+            <label for="airportCode">Airport</label>
+            <input type="text" id="airportCode" placeholder="CHS" maxlength="3" autocomplete="off" spellcheck="false">
+            <button class="btn primary" id="loadBtn">Load</button>
+        </div>
+        <div class="suggested-airports" id="suggestedAirports"></div>
 
-            <div class="control-group">
-                <label for="flightType">View</label>
-                <select id="flightType" aria-label="Flight view type">
-                    <option value="departures">Departures</option>
-                    <option value="arrivals">Arrivals</option>
-                    <option value="all">All Flights</option>
-                </select>
-            </div>
-
-            <div class="control-group">
-                <label class="toggle-switch" aria-label="Show in-air flights">
-                    <input type="checkbox" id="showInAir" aria-label="Show in-air flights toggle">
-                    <span class="toggle-slider"></span>
-                </label>
-                <span class="toggle-label">Show In-Air</span>
-            </div>
-
-            <button class="btn" id="loadBtn" onclick="loadFlights()" aria-label="Load flight data">Load</button>
-
-            <div class="toggle-group">
-                <label class="toggle-switch" aria-label="Auto-refresh every 30 minutes">
-                    <input type="checkbox" id="autoRefreshToggle" aria-label="Auto-refresh toggle">
-                    <span class="toggle-slider"></span>
-                </label>
-                <span class="toggle-label">Auto-Refresh</span>
-                <span class="refresh-info" id="refreshInfo" aria-live="polite"></span>
-            </div>
-
-            <span id="apiCallCount" class="refresh-info" aria-label="API usage" aria-live="polite"></span>
+        <div class="control-group">
+            <label for="flightType">View</label>
+            <select id="flightType">
+                <option value="departures">Departures</option>
+                <option value="arrivals">Arrivals</option>
+                <option value="all">All flights</option>
+            </select>
         </div>
 
-        <!-- ── BOARD ── -->
-        <div class="board-container">
-            <div class="board-header" role="row" aria-label="Flight board column headers">
-                <div role="columnheader">Airline</div>
-                <div role="columnheader">Flight</div>
-                <div role="columnheader" id="routeHeader">Route</div>
-                <div role="columnheader">Local Time</div>
-                <div role="columnheader">Gate</div>
-                <div role="columnheader">Status</div>
-            </div>
-            <div id="flightBoard" role="feed" aria-label="Flight information board" aria-live="polite"></div>
+        <div class="control-group">
+            <input type="checkbox" id="showDeparted">
+            <label for="showDeparted">Show departed</label>
         </div>
+        <div class="control-group">
+            <input type="checkbox" id="showPrivate" checked>
+            <label for="showPrivate">Military / Gen Aviation</label>
+        </div>
+        <div class="control-group">
+            <input type="checkbox" id="autoRefreshToggle">
+            <label for="autoRefreshToggle">Refresh every 30 min</label>
+        </div>
+        <div class="control-group">
+            <input type="checkbox" id="soundToggle" checked>
+            <label for="soundToggle">Sound</label>
+        </div>
+
+        <div class="control-group" id="pager" hidden>
+            <button class="btn" id="prevPage" aria-label="Earlier flights">‹</button>
+            <span id="pageInfo"></span>
+            <button class="btn" id="nextPage" aria-label="Later flights">›</button>
+        </div>
+        <button class="btn" id="fullscreenBtn">Full screen</button>
+
+        <span id="status" role="status"></span>
+        <span id="apiCallCount"></span>
     </div>
 
     <script>
         // ─── CONFIG ───
-        // API key is stored as a secret in the Cloudflare Worker — it never appears here.
-        // All flight requests go to the Worker, which adds the key server-side before
-        // forwarding to AviationStack. Rotate the key in the Cloudflare dashboard if needed.
+        // The API key is a secret in the Cloudflare Worker and never appears here. The Worker
+        // forwards only dep_iata, arr_iata and limit, so paging and status filters do nothing.
         const WORKER_URL = 'https://aviationstack-proxy.mute-bar-c9e9.workers.dev';
 
-        const REFRESH_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
-        const RATE_LIMIT_MS        = 10 * 1000;       // minimum 10 s between manual loads
-        const CACHE_TTL_MS         = 5 * 60 * 1000;  // 5-minute in-memory cache
-        const API_WARN_THRESHOLD   = 40;               // warn user after 40 calls this session
-        const AIRPORT_CODE_RE      = /^[A-Z]{3,4}$/;  // valid IATA airport codes
-        const AIRLINE_CODE_RE      = /^[A-Z0-9]{1,3}$/; // valid IATA airline codes
+        const MINUTE              = 60 * 1000;
+        const REFRESH_INTERVAL_MS = 30 * MINUTE;
+        const RATE_LIMIT_MS       = 10 * 1000;   // minimum gap between loads that use the API
+        const CACHE_TTL_MS        = 5 * MINUTE;  // in memory only; localStorage is ruled out
+        const API_WARN_THRESHOLD  = 40;
+        const DELAY_MINUTES       = 15;          // a flight counts as delayed from here
+        const AIRPORT_CODE_RE     = /^[A-Z]{3}$/;
+        const AIRLINE_CODE_RE     = /^[A-Z0-9]{2,3}$/;
 
-        let autoRefreshTimer   = null;
-        let isShowingDemo      = true;
-        let isLoading          = false; // prevents concurrent fetches (race condition guard)
-        let lastLoadTime       = 0;    // epoch ms of last Load press (rate limiting)
-        let apiCallCount       = 0;
-        let lastRefreshTime    = null;
-        let previousFlightData = [];
-
-        // In-memory cache — keyed by 'IATA:type', holds { flights, timestamp }
-        // localStorage is explicitly ruled out for this project; this resets on page reload.
-        const flightCache = {};
+        const $ = id => document.getElementById(id);
 
         // ─── AIRLINE DATABASE ───
         const airlineNames = {
@@ -787,54 +245,18 @@
             'DXB': 'Dubai', 'DOH': 'Doha', 'GRU': 'São Paulo', 'BOG': 'Bogotá',
             'LIM': 'Lima', 'SCL': 'Santiago', 'PTY': 'Panama City',
             'NAS': 'Nassau', 'MBJ': 'Montego Bay', 'SJU': 'San Juan', 'STT': 'St. Thomas',
-            'PUJ': 'Punta Cana', 'BGI': 'Barbados', 'AUA': 'Aruba'
+            'PUJ': 'Punta Cana', 'BGI': 'Barbados', 'AUA': 'Aruba',
+            'BER': 'Berlin', 'HAM': 'Hamburg', 'DUS': 'Dusseldorf', 'STR': 'Stuttgart',
+            'GVA': 'Geneva', 'MXP': 'Milan', 'LIN': 'Milan', 'VCE': 'Venice', 'NAP': 'Naples',
+            'PMI': 'Palma', 'AGP': 'Malaga', 'OPO': 'Porto', 'ORY': 'Paris', 'NCE': 'Nice',
+            'MAN': 'Manchester', 'EDI': 'Edinburgh', 'WAW': 'Warsaw', 'PRG': 'Prague',
+            'BUD': 'Budapest', 'OTP': 'Bucharest', 'SOF': 'Sofia', 'KEF': 'Reykjavik',
+            'TLV': 'Tel Aviv', 'CAI': 'Cairo', 'JNB': 'Johannesburg', 'CPT': 'Cape Town',
+            'ADD': 'Addis Ababa', 'NBO': 'Nairobi', 'DEL': 'Delhi', 'BOM': 'Mumbai',
+            'BLR': 'Bengaluru', 'EZE': 'Buenos Aires', 'GIG': 'Rio de Janeiro',
+            'VCP': 'Campinas', 'KUL': 'Kuala Lumpur', 'CGK': 'Jakarta', 'TPE': 'Taipei',
+            'TTN': 'Trenton'
         };
-
-        function getCityName(iata) {
-            return airportCityNames[iata] || iata;
-        }
-
-        // ─── HTML ESCAPING (prevents XSS when inserting API/user data into innerHTML) ───
-        function escapeHtml(str) {
-            if (str == null) return '';
-            return String(str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
-        }
-
-        // ─── API CALL COUNTER ───
-        function updateApiCallDisplay() {
-            const el = document.getElementById('apiCallCount');
-            if (!el) return;
-            if (apiCallCount === 0) { el.textContent = ''; return; }
-            el.textContent = `API: ${apiCallCount} call${apiCallCount !== 1 ? 's' : ''} this session`;
-            el.className = apiCallCount >= API_WARN_THRESHOLD ? 'api-warning' : 'refresh-info';
-        }
-
-        // ─── DEMO DATA ───
-        function getDemoFlights() {
-            const now = new Date();
-            const makeTime = (offsetMin) => {
-                const t = new Date(now.getTime() + offsetMin * 60000);
-                return t.getHours().toString().padStart(2, '0') + ':' + t.getMinutes().toString().padStart(2, '0');
-            };
-
-            return [
-                { airline: 'DL', flightNumber: 'DL1742', flightNumOnly: '1742', route: 'CHS → ATL', depIata: 'CHS', arrIata: 'ATL', time: makeTime(-10), gate: 'B4', status: 'Boarding', statusClass: 'boarding', isInAir: false, isLanded: false, sortTime: now.getTime() - 600000 },
-                { airline: 'AA', flightNumber: 'AA2284', flightNumOnly: '2284', route: 'CHS → CLT', depIata: 'CHS', arrIata: 'CLT', time: makeTime(15), gate: 'A2', status: 'Scheduled', statusClass: 'scheduled', isInAir: false, isLanded: false, sortTime: now.getTime() + 900000 },
-                { airline: 'UA', flightNumber: 'UA648', flightNumOnly: '648', route: 'CHS → EWR', depIata: 'CHS', arrIata: 'EWR', time: makeTime(35), gate: 'B7', status: 'Scheduled', statusClass: 'scheduled', isInAir: false, isLanded: false, sortTime: now.getTime() + 2100000 },
-                { airline: 'WN', flightNumber: 'WN3056', flightNumOnly: '3056', route: 'CHS → BWI', depIata: 'CHS', arrIata: 'BWI', time: makeTime(50), gate: 'A5', status: 'Scheduled', statusClass: 'scheduled', isInAir: false, isLanded: false, sortTime: now.getTime() + 3000000 },
-                { airline: 'B6', flightNumber: 'B6816', flightNumOnly: '816', route: 'CHS → BOS', depIata: 'CHS', arrIata: 'BOS', time: makeTime(75), gate: 'B2', status: 'Scheduled', statusClass: 'scheduled', isInAir: false, isLanded: false, sortTime: now.getTime() + 4500000 },
-                { airline: 'DL', flightNumber: 'DL2490', flightNumOnly: '2490', route: 'CHS → JFK', depIata: 'CHS', arrIata: 'JFK', time: makeTime(110), gate: 'B6', status: 'Scheduled', statusClass: 'scheduled', isInAir: false, isLanded: false, sortTime: now.getTime() + 6600000 },
-                { airline: 'AA', flightNumber: 'AA1876', flightNumOnly: '1876', route: 'CHS → DFW', depIata: 'CHS', arrIata: 'DFW', time: makeTime(140), gate: 'A1', status: 'Scheduled', statusClass: 'scheduled', isInAir: false, isLanded: false, sortTime: now.getTime() + 8400000 },
-                { airline: 'UA', flightNumber: 'UA1202', flightNumOnly: '1202', route: 'CHS → ORD', depIata: 'CHS', arrIata: 'ORD', time: makeTime(165), gate: 'B3', status: 'Scheduled', statusClass: 'scheduled', isInAir: false, isLanded: false, sortTime: now.getTime() + 9900000 },
-                { airline: 'F9', flightNumber: 'F9752', flightNumOnly: '752', route: 'CHS → DEN', depIata: 'CHS', arrIata: 'DEN', time: makeTime(195), gate: 'A4', status: 'Delayed', statusClass: 'delayed', isInAir: false, isLanded: false, sortTime: now.getTime() + 11700000 },
-                { airline: 'WN', flightNumber: 'WN1108', flightNumOnly: '1108', route: 'CHS → MDW', depIata: 'CHS', arrIata: 'MDW', time: makeTime(220), gate: 'A6', status: 'Scheduled', statusClass: 'scheduled', isInAir: false, isLanded: false, sortTime: now.getTime() + 13200000 },
-            ];
-        }
 
         // ─── AIRPORTS DATABASE ───
         const majorAirports = [
@@ -876,550 +298,788 @@
             return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
         }
 
+        function suggestAirports(airports) {
+            $('suggestedAirports').replaceChildren(...airports.map(({ code, distance }) => {
+                const button = document.createElement('button');
+                button.className = 'btn';
+                button.textContent = distance === undefined ? code : `${code} ${Math.round(distance)} mi`;
+                button.addEventListener('click', () => {
+                    $('airportCode').value = code;
+                    requestLoad();
+                });
+                return button;
+            }));
+        }
+
         function detectLocationAndSuggestAirports() {
-            if ('geolocation' in navigator) {
-                navigator.geolocation.getCurrentPosition(
-                    (position) => {
-                        const userLat = position.coords.latitude;
-                        const userLon = position.coords.longitude;
-                        const airportsWithDistance = majorAirports.map(a => ({
-                            ...a, distance: calculateDistance(userLat, userLon, a.lat, a.lon)
-                        }));
-                        airportsWithDistance.sort((a, b) => a.distance - b.distance);
-                        const nearest = airportsWithDistance.slice(0, 3);
-
-                        // Show nearest airport name rather than raw coordinates (privacy)
-                        document.getElementById('locationInfo').textContent =
-                            `Near ${nearest[0].name}`;
-
-                        // Airport codes in suggestions come from the hardcoded majorAirports
-                        // array, so no escaping needed — but we use textContent for the label.
-                        const suggestEl = document.getElementById('suggestedAirports');
-                        suggestEl.innerHTML = '';
-                        nearest.forEach(a => {
-                            const btn = document.createElement('div');
-                            btn.className = 'airport-suggestion';
-                            btn.setAttribute('role', 'button');
-                            btn.setAttribute('tabindex', '0');
-                            btn.setAttribute('aria-label', `Load flights for ${a.code}`);
-                            btn.textContent = `${a.code} (${Math.round(a.distance)}mi)`;
-                            btn.onclick = () => selectAirport(a.code);
-                            btn.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') selectAirport(a.code); };
-                            suggestEl.appendChild(btn);
-                        });
-                    },
-                    () => showDefaultSuggestions()
-                );
-            } else {
-                showDefaultSuggestions();
-            }
+            suggestAirports([{ code: 'CHS' }, { code: 'ATL' }, { code: 'CLT' }]);
+            navigator.geolocation?.getCurrentPosition(({ coords }) => {
+                suggestAirports(majorAirports
+                    .map(a => ({ ...a, distance: calculateDistance(coords.latitude, coords.longitude, a.lat, a.lon) }))
+                    .sort((a, b) => a.distance - b.distance)
+                    .slice(0, 3));
+            }, () => {}); // no permission: keep the defaults
         }
 
-        function showDefaultSuggestions() {
-            const suggestEl = document.getElementById('suggestedAirports');
-            suggestEl.innerHTML = '';
-            ['CHS', 'ATL', 'CLT'].forEach(code => {
-                const btn = document.createElement('div');
-                btn.className = 'airport-suggestion';
-                btn.setAttribute('role', 'button');
-                btn.setAttribute('tabindex', '0');
-                btn.setAttribute('aria-label', `Load flights for ${code}`);
-                btn.textContent = code;
-                btn.onclick = () => selectAirport(code);
-                btn.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') selectAirport(code); };
-                suggestEl.appendChild(btn);
-            });
+        // Regional carriers fly under these brands. The API names the brand but gives the
+        // regional code (OH5390, "American Airlines"); airports show the brand (AA 5390).
+        const brandCodes = {
+            'american airlines': 'AA', 'delta air lines': 'DL', 'united airlines': 'UA',
+            'alaska airlines': 'AS', 'lufthansa': 'LH'
+        };
+
+        // Kiwi.com has no usable logo for these: WN returns Kiwi's own, MX an empty image.
+        const noLogo = new Set(['WN', 'MX', 'XX']);
+
+        // Private-jet operators that do have an airline code. Military, charter and other private
+        // traffic has none. The "Military / Gen Aviation" box shows or hides both kinds.
+        const privateOperators = new Set(['1I', 'LXJ']); // NetJets, Flexjet
+
+        // ─── TIMES ───
+        // AviationStack sends airport-local time but labels it +00:00. Converting it to the
+        // browser's zone shifts every flight by hours, so the label is dropped and all times are
+        // compared as "wall clock" numbers: what a clock at that airport reads.
+        function wallTime(apiTime) {
+            return apiTime ? Date.parse(apiTime.slice(0, 19) + 'Z') : null;
         }
 
-        function selectAirport(code) {
-            document.getElementById('airportCode').value = code;
-            loadFlights();
+        function wallNow(timeZone) {
+            const parts = {};
+            new Intl.DateTimeFormat('en-US', {
+                timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric',
+                hour: 'numeric', minute: 'numeric', second: 'numeric'
+            }).formatToParts(new Date()).forEach(p => { parts[p.type] = Number(p.value); });
+            return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
         }
 
-        // ─── API FETCH ───
-        async function fetchFlightData(airportCode, flightType) {
-            if (flightType === 'all') {
-                // Use Promise.allSettled so a partial failure still shows whatever data loaded
-                const results = await Promise.allSettled([
-                    fetchFlightsByType(airportCode, 'departures'),
-                    fetchFlightsByType(airportCode, 'arrivals')
-                ]);
-                const flights = [];
-                let anySuccess = false;
-                results.forEach(r => {
-                    if (r.status === 'fulfilled') {
-                        flights.push(...r.value);
-                        anySuccess = true;
-                    } else {
-                        console.warn('Partial fetch failure:', r.reason);
-                    }
-                });
-                if (!anySuccess) throw new Error('Both departures and arrivals requests failed.');
-                return flights;
-            }
-            return await fetchFlightsByType(airportCode, flightType);
+        const hhmm = wall => new Date(wall).toISOString().slice(11, 16);
+
+        // ─── FLIGHT RECORDS ───
+        // Flaps carry A–Z, digits and a little punctuation: "São Paulo" becomes "SAO PAULO".
+        function flapText(text) {
+            return String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+                .toUpperCase().replace(/[^A-Z0-9 .:\-\/']/g, ' ').replace(/ +/g, ' ').trim();
         }
 
-        async function fetchFlightsByType(airportCode, type) {
-            const cacheKey = `${airportCode}:${type}`;
-            const cached = flightCache[cacheKey];
-            if (cached && (Date.now() - cached.timestamp) < CACHE_TTL_MS) {
-                console.log(`Cache hit for ${cacheKey}`);
-                return cached.flights;
-            }
-
-            const params = new URLSearchParams({ limit: 100 });
-            if (type === 'departures') {
-                params.set('dep_iata', airportCode.toUpperCase());
-            } else {
-                params.set('arr_iata', airportCode.toUpperCase());
-            }
-
-            apiCallCount++;
-            updateApiCallDisplay();
-
-            try {
-                const response = await fetch(`${WORKER_URL}?${params}`);
-
-                // Handle HTTP 429 rate-limit explicitly
-                if (response.status === 429) {
-                    const retryAfter = response.headers.get('Retry-After');
-                    const msg = retryAfter
-                        ? `Rate limited. Retry after ${retryAfter}s.`
-                        : 'Rate limited. Please wait before trying again.';
-                    throw new Error(msg);
-                }
-
-                if (!response.ok) throw new Error(`Request failed (HTTP ${response.status}).`);
-
-                // Safe JSON parse — never pass parse errors to innerHTML
-                let data;
-                try {
-                    data = JSON.parse(await response.text());
-                } catch {
-                    throw new Error('Invalid response from server (not valid JSON).');
-                }
-
-                if (data.error) {
-                    const code = data.error.code || 'unknown';
-                    throw new Error(`API error (code: ${code}). Check your API key and airport code.`);
-                }
-
-                const flights = processAviationStackData(data, airportCode, type);
-                flightCache[cacheKey] = { flights, timestamp: Date.now() };
-                return flights;
-
-            } catch (e) {
-                console.error('Worker fetch failed:', e.message);
-                throw e;
-            }
+        function cityName(end) {
+            if (airportCityNames[end.iata]) return airportCityNames[end.iata];
+            const short = (end.airport || '')
+                .replace(/\b(International|Intl|Airport|Municipal|Regional|Metropolitan|Memorial|County)\b.*$/i, '')
+                .replace(/\(.*$/, '').replace(/[\s,\/-]+$/, '');
+            return short || end.iata || 'Unknown';
         }
 
-        function processAviationStackData(data, airportCode, flightType) {
-            if (!data.data || data.data.length === 0) return [];
+        function parseFlight(raw, direction) {
+            const here  = (direction === 'arrivals' ? raw.arrival : raw.departure) || {};
+            const there = (direction === 'arrivals' ? raw.departure : raw.arrival) || {};
+            const scheduled = wallTime(here.scheduled || here.estimated);
+            if (!scheduled) return null;
 
-            const flights = [];
-            const code = airportCode.toUpperCase();
+            // A codeshare row is the same aircraft sold under another number: use the operator's.
+            const shared  = raw.flight?.codeshared;
+            const apiName = (shared ? shared.airline_name : raw.airline?.name) || '';
+            const ownCode = ((shared ? shared.airline_iata : raw.airline?.iata) || '').toUpperCase();
+            const number  = (shared ? shared.flight_number : raw.flight?.number) || '';
+            const code    = brandCodes[apiName.toLowerCase()] || ownCode;
 
-            data.data.forEach(flight => {
-                const airlineIata = flight.airline?.iata || 'XX';
-                const flightNumber = flight.flight?.number || '0000';
-                const departureTime = flight.departure?.scheduled || flight.departure?.estimated;
-                const arrivalTime = flight.arrival?.scheduled || flight.arrival?.estimated;
+            // No airline at all: military or private traffic. Expected at CHS, shown by default.
+            const airline = airlineNames[code] ||
+                (apiName && apiName !== 'empty' ? apiName : airlineNames.XX);
+            const flight = code && number ? `${code} ${number}` : (raw.flight?.icao || 'XX');
 
-                let displayTime = flightType === 'arrivals' ? arrivalTime : departureTime;
-                if (!displayTime) return;
+            const delay    = here.delay ?? raw.departure?.delay ?? 0;
+            const expected = scheduled + delay * MINUTE;
+            const arrival  = raw.arrival || {};
+            const arrivalScheduled = wallTime(arrival.scheduled);
+            const arrivalWall = wallTime(arrival.actual) ||
+                (arrivalScheduled && arrivalScheduled + (arrival.delay ?? raw.departure?.delay ?? 0) * MINUTE);
 
-                const timeObj = new Date(displayTime);
-                const hours = timeObj.getHours().toString().padStart(2, '0');
-                const minutes = timeObj.getMinutes().toString().padStart(2, '0');
+            let kind = raw.flight_status || 'scheduled';
+            if (kind === 'en-route') kind = 'active';
+            let remark = 'SCHEDULED', color = 'white';
+            if (kind === 'active') {
+                remark = direction === 'arrivals' ? 'IN AIR' : 'DEPARTED'; color = 'green';
+            } else if (kind === 'landed')    { remark = 'LANDED';    color = 'green'; }
+            else if (kind === 'cancelled')   { remark = 'CANCELLED'; color = 'red'; }
+            else if (kind === 'diverted')    { remark = 'DIVERTED';  color = 'amber'; }
+            else if (kind === 'incident')    { remark = 'DELAYED';   color = 'amber'; }
+            else if (delay >= DELAY_MINUTES) { remark = `DELAYED ${hhmm(expected)}`; color = 'amber'; }
 
-                // Determine flight status
-                const apiStatus = (flight.flight_status || '').toLowerCase();
-                let status = 'Scheduled';
-                let statusClass = 'scheduled';
-                let isInAir = false;
-                let isLanded = false;
-                let isDeparted = false;
-                let landedAt = null; // timestamp for landed state expiry
-
-                if (apiStatus === 'active' || apiStatus === 'en-route') {
-                    isInAir = true;
-                    status = 'In Air';
-                    statusClass = 'in-air';
-                } else if (apiStatus === 'landed') {
-                    isLanded = true;
-                    landedAt = Date.now();
-                    status = 'Landed';
-                    statusClass = 'landed';
-                } else if (apiStatus === 'cancelled') {
-                    status = 'Cancelled';
-                    statusClass = 'cancelled';
-                } else if (apiStatus === 'incident' || apiStatus === 'diverted') {
-                    status = apiStatus === 'diverted' ? 'Diverted' : 'Delayed';
-                    statusClass = 'delayed';
-                }
-
-                // Check for delays
-                if (flight.departure?.delay > 0 || flight.arrival?.delay > 0) {
-                    if (!isInAir && !isLanded) {
-                        status = 'Delayed';
-                        statusClass = 'delayed';
-                    }
-                }
-
-                // For departures view: if flight left this airport and landed at destination
-                const depIata = flight.departure?.iata || '';
-                const arrIata = flight.arrival?.iata || '';
-
-                if (flightType === 'departures' && depIata === code) {
-                    if (apiStatus === 'landed') {
-                        isDeparted = true;
-                        isLanded = true;
-                        landedAt = landedAt || Date.now();
-                        status = 'Landed';
-                        statusClass = 'landed';
-                    }
-                }
-
-                const origin      = depIata || 'N/A';
-                const destination = arrIata || 'N/A';
-                const route       = `${origin} → ${destination}`;
-
-                flights.push({
-                    airline: airlineIata,
-                    flightNumber: flight.flight?.iata || `${airlineIata}${flightNumber}`,
-                    flightNumOnly: flightNumber,
-                    route,
-                    time: `${hours}:${minutes}`,
-                    gate: flight.departure?.gate || flight.arrival?.gate || '—',
-                    status,
-                    statusClass,
-                    isInAir,
-                    isLanded,
-                    isDeparted,
-                    landedAt,
-                    sortTime: timeObj.getTime(),
-                    depIata,
-                    arrIata
-                });
-            });
-
-            return flights;
+            return {
+                isPrivate: !code || code === 'XX' || privateOperators.has(code),
+                direction, kind, scheduled, expected, remark, color, code, airline, flight,
+                city: cityName(there),
+                gate: here.gate || '',
+                timeZone: here.timezone || null,
+                arrivalWall, arrivalZone: arrival.timezone || null
+            };
         }
 
-        // ─── FLIGHT FILTERING ───
-        function filterFlights(flights) {
-            const showInAir   = document.getElementById('showInAir').checked;
-            const airportCode = document.getElementById('airportCode').value.trim().toUpperCase();
-            const flightType  = document.getElementById('flightType').value;
-            const now         = Date.now();
-            const LANDED_SHOW_MS = REFRESH_INTERVAL_MS; // show "Landed" for one full refresh cycle
-
-            return flights.filter(f => {
-                // Departures: if it left our airport and landed → show briefly, then hide
-                if (f.isLanded && f.depIata === airportCode && flightType !== 'arrivals') {
-                    // If we recorded when it landed, only show for one refresh cycle
-                    if (f.landedAt && (now - f.landedAt) > LANDED_SHOW_MS) return false;
-
-                    // Fallback to previous-data check for flights landed before this session
-                    const prevFlight = previousFlightData.find(
-                        pf => pf.flightNumber === f.flightNumber && pf.isInAir
-                    );
-                    if (prevFlight) {
-                        f.status = 'Landed';
-                        f.statusClass = 'landed';
-                        f.showAsLanded = true;
-                        return true;
-                    }
-                    // Not previously in-air — already filtered out
-                    return false;
-                }
-
-                // Arrivals: if flight has arrived at our airport → hide
-                if (f.isLanded && f.arrIata === airportCode && flightType === 'arrivals') {
-                    return false;
-                }
-
-                // In-air flights: only show if toggle is ON
-                if (f.isInAir && !showInAir) return false;
-
-                // Hide departed flights (not in air)
-                if (f.statusClass === 'departed') return false;
-
+        function parseFlights(data, direction) {
+            const seen = new Set();
+            return (data.data || []).map(raw => parseFlight(raw, direction)).filter(f => {
+                if (!f) return false;
+                const key = `${f.flight}|${f.scheduled}|${f.city}`;
+                if (seen.has(key)) return false;
+                seen.add(key);
                 return true;
             });
         }
 
-        // ─── ROUTE HEADER UPDATE ───
-        function updateRouteHeader() {
-            const flightType = document.getElementById('flightType').value;
-            const header = document.getElementById('routeHeader');
-            if (flightType === 'departures') header.textContent = 'Departing To';
-            else if (flightType === 'arrivals') header.textContent = 'Arriving From';
-            else header.textContent = 'Route';
+        // Which flights belong on the board right now. Re-run every minute, so old flights drop
+        // off and the rest move up without another API call.
+        function isCurrent(f, now, showDeparted) {
+            const arrivalAge = f.arrivalWall && f.arrivalZone ? wallNow(f.arrivalZone) - f.arrivalWall : null;
+            if (f.direction === 'departures' && (f.kind === 'active' || f.kind === 'landed') && !showDeparted) return false;
+            if (f.kind === 'landed') return arrivalAge !== null && arrivalAge < 30 * MINUTE;
+            if (f.kind === 'active') return arrivalAge === null ? now - f.expected < 24 * 60 * MINUTE : arrivalAge < 60 * MINUTE;
+            return now - f.expected < (f.kind === 'scheduled' ? 30 : 60) * MINUTE;
         }
 
-        // Update header and re-render when dropdown changes (no API call)
-        document.getElementById('flightType').addEventListener('change', () => {
-            updateRouteHeader();
-            if (!isShowingDemo && previousFlightData.length > 0) {
-                const filtered = filterFlights(previousFlightData);
-                filtered.sort(flightSortComparator);
-                renderFlights(filtered, false);
-            }
-        });
-
-        // ─── SORT COMPARATOR ───
-        function flightSortComparator(a, b) {
-            if (a.statusClass === 'boarding' && b.statusClass !== 'boarding') return -1;
-            if (a.statusClass !== 'boarding' && b.statusClass === 'boarding') return 1;
-            if (a.isInAir && !b.isInAir) return -1;
-            if (!a.isInAir && b.isInAir) return 1;
-            return a.sortTime - b.sortTime;
+        // ─── SAMPLE DATA ─── raw API shape, so it takes the same path as live flights
+        function sampleData(direction) {
+            const zone  = 'America/New_York';
+            const start = Math.ceil(wallNow(zone) / (5 * MINUTE)) * 5 * MINUTE;
+            const iso   = wall => new Date(wall).toISOString().slice(0, 19) + '+00:00';
+            const rows = [
+                ['DL', '1742', 'ATL', 'B4', 5], ['AA', '2284', 'CLT', 'A2', 15], ['UA', '648', 'EWR', 'B7', 35],
+                ['WN', '3056', 'BWI', 'A5', 50, 25], ['B6', '816', 'BOS', 'B2', 75], ['DL', '2490', 'JFK', 'B6', 110],
+                ['AA', '1876', 'DFW', 'A1', 140], ['UA', '1202', 'ORD', 'B3', 165, 0, 'cancelled'],
+                ['F9', '752', 'DEN', 'A4', 195, 40], ['WN', '1108', 'MDW', 'A6', 220], ['LH', '7593', 'IAD', 'B3', 240],
+                ['G4', '1989', 'CVG', 'A3', 255], ['AS', '787', 'SEA', 'A1', 280], ['B6', '1131', 'FLL', 'B8', 300],
+                ['DL', '1544', 'DTW', 'A5', 325], ['AA', '2596', 'PHL', 'B9', 350]
+            ];
+            return { data: rows.map(([iata, number, other, gate, offset, delay = 0, status = 'scheduled']) => {
+                const here  = { iata: 'CHS', gate, delay, timezone: zone, scheduled: iso(start + offset * MINUTE) };
+                const there = { iata: other };
+                return {
+                    flight_status: status, airline: { iata }, flight: { number },
+                    departure: direction === 'arrivals' ? there : here,
+                    arrival:   direction === 'arrivals' ? here : there
+                };
+            }) };
         }
 
-        // ─── FORMAT ROUTE DISPLAY ───
-        // All values inserted via escapeHtml to prevent XSS from API data.
-        function formatRoute(flight) {
-            const flightType = document.getElementById('flightType').value;
-            const depCity = escapeHtml(getCityName(flight.depIata || ''));
-            const arrCity = escapeHtml(getCityName(flight.arrIata || ''));
-            const depCode = escapeHtml(flight.depIata || '');
-            const arrCode = escapeHtml(flight.arrIata || '');
+        // ─── SOUND ───
+        // Each flap that falls makes one short click: a hard plastic tick plus a small wooden
+        // knock from the frame. Hundreds together, starting as one and thinning out, give the
+        // Solari clatter. A little reverb puts it in a departure hall.
+        class FlapSound {
+            constructor(context) {
+                this.context = context;
+                this.clicks = Array.from({ length: 12 }, () => this.makeClick());
 
-            if (flightType === 'departures') {
-                return `${arrCity} <span class="route-code">(${arrCode})</span>`;
-            } else if (flightType === 'arrivals') {
-                return `${depCity} <span class="route-code">(${depCode})</span>`;
-            } else {
-                return `${depCity}<span class="route-arrow">→</span>${arrCity}`;
-            }
-        }
+                const limiter = context.createDynamicsCompressor();
+                limiter.threshold.value = -14;
+                limiter.ratio.value = 8;
+                limiter.attack.value = 0.002;
+                limiter.release.value = 0.12;
+                limiter.connect(context.destination);
 
-        // ─── RENDER ───
-        // All API-sourced values are escaped with escapeHtml() before insertion.
-        function renderFlights(flights, isDemo = false) {
-            const board = document.getElementById('flightBoard');
-            updateRouteHeader();
+                this.input = context.createGain();
+                this.input.gain.value = 0.5;
+                this.input.connect(limiter);
 
-            if (flights.length === 0) {
-                board.innerHTML = '<div class="no-flights" role="status">NO FLIGHTS TO DISPLAY</div>';
-                return;
+                const hall = context.createConvolver();
+                hall.buffer = this.makeHall();
+                const hallLevel = context.createGain();
+                hallLevel.gain.value = 0.25;
+                this.input.connect(hall).connect(hallLevel).connect(limiter);
             }
 
-            board.innerHTML = flights.map((flight, index) => {
-                // Validate airline code before using in URL/alt — fall back to empty
-                const safeAirlineCode = AIRLINE_CODE_RE.test(flight.airline) ? flight.airline : '';
-                const name       = escapeHtml(airlineNames[flight.airline] || flight.airline);
-                const logoUrl    = safeAirlineCode
-                    ? `https://images.kiwi.com/airlines/64/${escapeHtml(safeAirlineCode)}.png`
-                    : '';
-                const rowClass   = flight.isInAir ? 'in-air-row' : '';
-                const routeHTML  = formatRoute(flight); // already escaped inside formatRoute
-                const flightNum  = escapeHtml(flight.flightNumOnly);
-                const time       = escapeHtml(flight.time);
-                const gate       = escapeHtml(String(flight.gate));
-                const status     = escapeHtml(flight.status);
-                const statusCls  = escapeHtml(flight.statusClass);
-
-                const logoTag = logoUrl
-                    ? `<img src="${logoUrl}" alt="${escapeHtml(safeAirlineCode)}" class="airline-logo" onerror="this.style.display='none'">`
-                    : '';
-
-                return `
-                <div class="flight-row ${rowClass}" style="animation-delay: ${index * 0.03}s" role="article" aria-label="Flight ${escapeHtml(flight.flightNumber)}">
-                    <div class="flap-cell airline-cell" data-label="Airline">${logoTag}${name}</div>
-                    <div class="flap-cell flight-num-cell" data-label="Flight">${flightNum}</div>
-                    <div class="flap-cell route-cell" data-label="Route">${routeHTML}</div>
-                    <div class="flap-cell time-cell" data-label="Local Time">${time}</div>
-                    <div class="flap-cell gate-cell" data-label="Gate">${gate}</div>
-                    <div class="flap-cell status-cell status-${statusCls}" data-label="Status">${status}</div>
-                </div>`;
-            }).join('');
-
-            if (isDemo) {
-                board.insertAdjacentHTML('beforeend',
-                    `<div style="text-align:center; padding:12px; color:#555; font-size:0.7rem; letter-spacing:2px;" role="note">
-                        SAMPLE DATA — ENTER AN AIRPORT CODE FOR LIVE FLIGHTS
-                    </div>`
-                );
-            }
-        }
-
-        // ─── LOAD FLIGHTS ───
-        async function loadFlights() {
-            const rawInput    = document.getElementById('airportCode').value.trim();
-            const airportCode = rawInput.toUpperCase();
-            const flightType  = document.getElementById('flightType').value;
-            const board       = document.getElementById('flightBoard');
-            const loadBtn     = document.getElementById('loadBtn');
-
-            // Validate airport code format before any DOM or API use
-            if (!airportCode) {
-                board.innerHTML = '<div class="error" role="alert">Enter an airport IATA code</div>';
-                return;
-            }
-            if (!AIRPORT_CODE_RE.test(airportCode)) {
-                board.innerHTML = '<div class="error" role="alert">Airport code must be 3–4 uppercase letters (e.g. CHS, KJFK)</div>';
-                return;
-            }
-            if (!WORKER_URL) {
-                board.innerHTML = `<div class="error" role="alert">
-                    <strong>Worker URL not configured</strong><br><br>
-                    Set WORKER_URL to your Cloudflare Worker address.
-                </div>`;
-                return;
-            }
-
-            // Rate limiting: prevent spamming the Load button
-            const now = Date.now();
-            if (now - lastLoadTime < RATE_LIMIT_MS) {
-                const remaining = Math.ceil((RATE_LIMIT_MS - (now - lastLoadTime)) / 1000);
-                board.innerHTML = `<div class="error" role="alert">Please wait ${remaining}s before loading again.</div>`;
-                return;
-            }
-
-            // Concurrent-request guard
-            if (isLoading) return;
-            isLoading = true;
-            lastLoadTime = now;
-
-            // Disable button during load to provide feedback
-            loadBtn.disabled = true;
-
-            // Safe loading message — use textContent for the airport code, not innerHTML interpolation
-            const loadingDiv = document.createElement('div');
-            loadingDiv.className = 'loading';
-            loadingDiv.setAttribute('role', 'status');
-            loadingDiv.innerHTML = '<div class="spinner"></div>';
-            const loadingText = document.createElement('div');
-            loadingText.textContent = `Loading ${airportCode}…`;
-            loadingDiv.appendChild(loadingText);
-            board.innerHTML = '';
-            board.appendChild(loadingDiv);
-
-            isShowingDemo = false;
-
-            try {
-                const flights  = await fetchFlightData(airportCode, flightType);
-                const filtered = filterFlights(flights);
-                filtered.sort(flightSortComparator);
-
-                previousFlightData = flights;
-                lastRefreshTime    = new Date();
-                updateRefreshInfo();
-                renderFlights(filtered, false);
-            } catch (error) {
-                console.error('Error loading flights:', error);
-
-                // Never insert error.message directly into innerHTML — it may contain HTML
-                // from a compromised proxy or malformed API response.
-                const errorDiv = document.createElement('div');
-                errorDiv.className = 'error';
-                errorDiv.setAttribute('role', 'alert');
-
-                const heading = document.createElement('strong');
-                heading.textContent = 'Failed to load flight data';
-                const br1 = document.createElement('br');
-                const br2 = document.createElement('br');
-                const msg = document.createElement('span');
-                msg.textContent = error.message; // textContent is safe — never innerHTML here
-                const br3 = document.createElement('br');
-                const br4 = document.createElement('br');
-                const hint = document.createElement('span');
-                hint.textContent = 'Common issues: invalid API key, invalid airport code, rate limit exceeded, or CORS proxy unavailable.';
-
-                errorDiv.append(heading, br1, br2, msg, br3, br4, hint);
-                board.innerHTML = '';
-                board.appendChild(errorDiv);
-            } finally {
-                isLoading = false;
-                // Re-enable button after rate limit window
-                setTimeout(() => { loadBtn.disabled = false; }, RATE_LIMIT_MS);
-            }
-        }
-
-        // ─── AUTO-REFRESH ───
-        function setupAutoRefresh() {
-            const toggle = document.getElementById('autoRefreshToggle');
-            toggle.addEventListener('change', () => {
-                if (toggle.checked) {
-                    startAutoRefresh();
-                } else {
-                    stopAutoRefresh();
+            makeClick() {
+                const rate = this.context.sampleRate;
+                const buffer = this.context.createBuffer(1, Math.round(rate * 0.045), rate);
+                const out = buffer.getChannelData(0);
+                const vary = 0.85 + Math.random() * 0.3;
+                const partials = [ // frequency, decay in seconds, level
+                    [260 * vary, 0.010, 0.45], [1150 * vary, 0.006, 0.5],
+                    [2300 * vary, 0.004, 0.45], [4100 * vary, 0.0025, 0.3]
+                ];
+                for (let i = 0; i < out.length; i++) {
+                    const t = i / rate;
+                    let v = (Math.random() * 2 - 1) * Math.exp(-t / 0.0018) * 0.7;
+                    for (const [freq, decay, level] of partials) {
+                        v += Math.sin(2 * Math.PI * freq * t) * Math.exp(-t / decay) * level;
+                    }
+                    out[i] = v * Math.min(1, t / 0.0003);
                 }
-                updateRefreshInfo();
+                return buffer;
+            }
+
+            makeHall() {
+                const rate = this.context.sampleRate;
+                const buffer = this.context.createBuffer(2, Math.round(rate * 0.7), rate);
+                for (let ch = 0; ch < 2; ch++) {
+                    const out = buffer.getChannelData(ch);
+                    let smooth = 0;
+                    for (let i = 0; i < out.length; i++) {
+                        smooth += 0.35 * ((Math.random() * 2 - 1) - smooth); // dull the echo
+                        out[i] = smooth * Math.exp(-i / rate / 0.14);
+                    }
+                }
+                return buffer;
+            }
+
+            // count flaps fell during one frame. A few clicks, scaled up, stand in for all of them.
+            play(count, pan, when = this.context.currentTime) {
+                const voices = Math.min(count, 5);
+                const level  = 0.16 * Math.pow(count / voices, 0.4);
+                for (let i = 0; i < voices; i++) {
+                    const source = this.context.createBufferSource();
+                    source.buffer = this.clicks[Math.floor(Math.random() * this.clicks.length)];
+                    source.playbackRate.value = 0.9 + Math.random() * 0.25;
+                    const gain = this.context.createGain();
+                    gain.gain.value = level * (0.5 + Math.random() * 0.8);
+                    const panner = this.context.createStereoPanner();
+                    panner.pan.value = Math.max(-1, Math.min(1, pan + (Math.random() - 0.5) * 0.8));
+                    source.connect(gain).connect(panner).connect(this.input);
+                    source.start(when + Math.random() * 0.016);
+                }
+            }
+        }
+
+        let flapSound = null;
+
+        // Browsers only allow sound after a click or key press, so this runs on the first one.
+        function enableSound() {
+            if (!$('soundToggle').checked) return;
+            if (!flapSound) flapSound = new FlapSound(new AudioContext());
+            if (flapSound.context.state === 'suspended') flapSound.context.resume();
+        }
+
+        // ─── SPLIT-FLAP BOARD ───
+        // Every position is a module holding a drum of flaps in a fixed order. Like the real
+        // thing it only turns forwards, one flap at a time, until the right one shows.
+        const FULL_DRUM  = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:-/'";
+        const DIGIT_DRUM = ' 0123456789';
+        const COLON_DRUM = ' :';
+        const FLAP_MS    = 62;
+        const COLORS     = { white: '#f4f1e8', amber: '#f2b81b', green: '#63d267', red: '#ff5a4d' };
+        const FONT       = "'Roboto Condensed', 'Arial Narrow', Arial, sans-serif";
+
+        const canvas = $('board');
+        const pen    = canvas.getContext('2d');
+        const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+        let layout = null;        // sizes and modules; rebuilt on resize
+        let faces  = new Map();   // pre-drawn flaps, keyed by size and content
+        const logos = new Map();
+
+        class Module {
+            constructor(x, y, w, h, drum) {
+                Object.assign(this, { x, y, w, h, drum });
+                this.face = this.target = this.blank = drum ? { text: ' ', color: 'white' } : { text: '', code: '' };
+                this.next = null;     // the flap now falling, if any
+                this.progress = 0;
+                this.wait = 0;
+                this.spin = 0;        // flaps still to pass (airline modules only)
+                this.speed = FLAP_MS * (0.93 + Math.random() * 0.14); // no two motors match
+            }
+
+            set(target, wait) {
+                if (this.drum && (target.text === ' ' || !this.drum.includes(target.text))) target = this.blank;
+                if (target.text === this.target.text && target.color === this.target.color) return;
+                this.target = target;
+                if (!this.drum) this.spin = 4 + Math.floor(Math.random() * 10);
+                if (reducedMotion.matches) {
+                    this.face = target;
+                    this.next = null;
+                    drawModule(this);
+                } else if (!this.next) {
+                    this.wait = wait;
+                }
+            }
+
+            get done() { return this.face === this.target; }
+
+            following() {
+                if (!this.drum) { // airline flaps carry whole logos, so pass other airlines' on the way
+                    if (--this.spin <= 0) return this.target;
+                    const others = layout.airlineFaces;
+                    return others[Math.floor(Math.random() * others.length)] || this.blank;
+                }
+                const text = this.drum[(this.drum.indexOf(this.face.text) + 1) % this.drum.length];
+                return text === this.target.text ? this.target : { text, color: 'white' };
+            }
+
+            // Returns how many flaps landed during this frame.
+            advance(ms) {
+                if (this.done && !this.next) return 0;
+                if (this.wait > 0) { this.wait -= ms; return 0; }
+                if (!this.next) this.next = this.following();
+                this.progress += ms / this.speed;
+                let landed = 0;
+                while (this.progress >= 1) {
+                    this.progress -= 1;
+                    this.face = this.next;
+                    landed++;
+                    if (this.done) { this.next = null; this.progress = 0; break; }
+                    this.next = this.following();
+                }
+                return landed;
+            }
+        }
+
+        // Draw one flap face once and reuse it: the plate, its shading, then the content.
+        function faceImage(face, w, h) {
+            const key = `${w}x${h}|${face.color || face.code}|${face.text}`;
+            if (faces.has(key)) return faces.get(key);
+
+            const image = document.createElement('canvas');
+            image.width = w;
+            image.height = h;
+            const c = image.getContext('2d');
+            const half = h / 2;
+            const shade = c.createLinearGradient(0, 0, 0, h);
+            shade.addColorStop(0, '#242424');
+            shade.addColorStop(0.5, '#191919');
+            shade.addColorStop(0.5, '#1f1f1f');
+            shade.addColorStop(1, '#141414');
+            c.fillStyle = shade;
+            c.beginPath();
+            c.roundRect(0, 0, w, h, Math.max(1, w > h ? h * 0.06 : w * 0.08));
+            c.fill();
+
+            c.textBaseline = 'alphabetic';
+            if (face.color) {
+                c.fillStyle = COLORS[face.color];
+                c.font = `700 ${h * 0.78}px ${FONT}`;
+                c.textAlign = 'center';
+                c.fillText(face.text, w / 2, half + h * 0.277, w * 0.9);
+            } else if (face.text) {
+                drawAirline(c, face, w, h);
+            }
+
+            c.fillStyle = '#000'; // the gap between the two halves
+            c.fillRect(0, Math.round(half - h * 0.012), w, Math.max(1, Math.round(h * 0.024)));
+            faces.set(key, image);
+            return image;
+        }
+
+        function drawAirline(c, face, w, h) {
+            const pad = h * 0.12, size = h - pad * 2;
+            let left = pad;
+            const logo = airlineLogo(face.code);
+            if (logo) {
+                c.fillStyle = '#f4f1e8';
+                c.fillRect(left, pad, size, size);
+                c.drawImage(logo, left + size * 0.06, pad + size * 0.06, size * 0.88, size * 0.88);
+                left += size + pad * 1.5;
+            }
+            const room = w - left - pad;
+            c.fillStyle = '#f4f1e8';
+            c.textAlign = 'left';
+            // Two words or more: one line on each half, clear of the gap between them.
+            const words = flapText(face.text).split(' ');
+            if (words.length === 1) {
+                c.font = `700 ${h * 0.5}px ${FONT}`;
+                c.fillText(words[0], left, h * 0.68, room);
+                return;
+            }
+            const half = Math.ceil(words.length / 2);
+            c.font = `700 ${h * 0.38}px ${FONT}`;
+            c.fillText(words.slice(0, half).join(' '), left, h * 0.41, room);
+            c.fillText(words.slice(half).join(' '), left, h * 0.86, room);
+        }
+
+        function airlineLogo(code) {
+            if (!AIRLINE_CODE_RE.test(code) || noLogo.has(code)) return null;
+            if (!logos.has(code)) {
+                const image = new Image();
+                logos.set(code, image);
+                image.onload = () => { // the flap was drawn without its logo: draw it again
+                    for (const key of faces.keys()) if (key.includes(`|${code}|`)) faces.delete(key);
+                    if (layout) layout.modules.forEach(m => { if (!m.drum) drawModule(m); });
+                };
+                image.src = `https://images.kiwi.com/airlines/128x128/${code}.png`;
+            }
+            const image = logos.get(code);
+            return image.complete && image.naturalWidth ? image : null;
+        }
+
+        function drawModule(m) {
+            const { x, y, w, h } = m, half = Math.round(h / 2);
+            const now = faceImage(m.face, w, h);
+            pen.clearRect(x, y, w, h);
+            if (!m.next) { pen.drawImage(now, x, y); return; }
+
+            const next = faceImage(m.next, w, h);
+            pen.drawImage(next, 0, 0, w, half, x, y, w, half);                       // behind, top
+            pen.drawImage(now, 0, half, w, h - half, x, y + half, w, h - half);      // in front, bottom
+
+            const fall = Math.cos(Math.PI * Math.min(1, m.progress) ** 1.6);         // gravity: slow, then fast
+            if (fall > 0) { // the old flap's front, falling towards the middle
+                const tall = half * fall;
+                pen.drawImage(now, 0, 0, w, half, x, y + half - tall, w, tall);
+                pen.fillStyle = `rgba(0,0,0,${0.55 * (1 - fall)})`;
+                pen.fillRect(x, y + half - tall, w, tall);
+            } else {        // its back, carrying the bottom half of the next character
+                const tall = (h - half) * -fall;
+                pen.drawImage(next, 0, half, w, h - half, x, y + half, w, tall);
+                pen.fillStyle = `rgba(0,0,0,${0.4 * (1 + fall)})`;
+                pen.fillRect(x, y + half, w, tall);
+            }
+        }
+
+        // Column widths are counted in flaps. Narrow screens drop the airline and gate columns.
+        function columnsFor(narrow) {
+            return narrow
+                ? [['time', 5], ['flight', 7], ['city', 11], ['remark', 9]]
+                : [['time', 5], ['airline', 7], ['flight', 7], ['city', 18], ['gate', 4], ['remark', 13]];
+        }
+
+        function buildLayout() {
+            const ratio = window.devicePixelRatio || 1;
+            const area  = $('boardArea');
+            const width = Math.round(area.clientWidth * ratio), height = Math.round(area.clientHeight * ratio);
+            if (!width || !height) return;
+            canvas.width = width;
+            canvas.height = height;
+
+            const narrow   = area.clientWidth < 700;
+            const columns  = columnsFor(narrow);
+            const colGap   = narrow ? 0.45 : 0.7;  // all in flap widths
+            const tall     = 1.5, rowPitch = 1.66, margin = narrow ? 0.4 : 1;
+            const units    = columns.reduce((sum, c) => sum + c[1], 0) + colGap * (columns.length - 1) + margin * 2;
+            const titleScale = narrow ? 1.2 : 1.35;
+            const headUnits  = margin * 0.7 + tall * titleScale + 1.5; // title row plus column labels
+            const minRows  = 6;
+            const unit     = Math.max(6, Math.floor(Math.min(width / units, height / (headUnits + minRows * rowPitch + 0.3))));
+            const rowCount = Math.max(1, Math.min(24, Math.floor((height / unit - headUnits - 0.3) / rowPitch)));
+            const left     = Math.round((width - (units - margin * 2) * unit) / 2);
+            const right    = left + (units - margin * 2) * unit;
+
+            const modules = [];
+            const gap = Math.max(1, Math.round(unit * 0.07));
+            const strip = (x, y, count, size, drums) => Array.from({ length: count }, (_, i) => {
+                const m = new Module(Math.round(x + i * size), y, size - gap, Math.round(size * tall),
+                    drums ? drums[i] : FULL_DRUM);
+                modules.push(m);
+                return m;
             });
+            const clockDrums = [DIGIT_DRUM, DIGIT_DRUM, COLON_DRUM, DIGIT_DRUM, DIGIT_DRUM];
+
+            const big = Math.floor(unit * titleScale), titleY = Math.round(margin * 0.7 * unit);
+            const title = {
+                view:  narrow ? [] : strip(left, titleY, 10, big),
+                city:  strip(narrow ? left : left + big * 10.8, titleY, narrow ? 15 : 18, big),
+                clock: strip(right - big * 5, titleY, 5, big, clockDrums)
+            };
+
+            const labelY = titleY + big * tall + unit * 1.1;
+            const rows = [], labels = [];
+            for (let r = 0; r < rowCount; r++) {
+                const y = Math.round((headUnits + r * rowPitch) * unit);
+                const row = {};
+                let x = left;
+                for (const [name, count] of columns) {
+                    if (r === 0) labels.push({ name, x });
+                    if (name === 'airline') {
+                        row.airline = new Module(Math.round(x), y, Math.round(count * unit) - gap, Math.round(unit * tall), null);
+                        modules.push(row.airline);
+                    } else {
+                        row[name] = strip(x, y, count, unit, name === 'time' ? clockDrums : null);
+                    }
+                    x += (count + colGap) * unit;
+                }
+                rows.push(row);
+            }
+
+            faces = new Map();
+            layout = { width, unit, narrow, modules, title, rows, labels, labelY, airlineFaces: [] };
+            modules.forEach(drawModule);
         }
 
-        function startAutoRefresh() {
-            stopAutoRefresh();
-            autoRefreshTimer = setInterval(() => {
-                const airportCode = document.getElementById('airportCode').value.trim().toUpperCase();
-                if (AIRPORT_CODE_RE.test(airportCode) && !isShowingDemo) {
-                    loadFlights();
-                }
+        function drawLabels(view) {
+            const names = {
+                time: 'Time', airline: 'Airline', flight: 'Flight', gate: 'Gate', remark: 'Remarks',
+                city: { departures: 'To', arrivals: 'From', all: 'To / From' }[view]
+            };
+            const { unit, labels, labelY, width } = layout;
+            pen.clearRect(0, labelY - unit * 0.8, width, unit * 1.1);
+            pen.fillStyle = COLORS.amber;
+            pen.font = `700 ${unit * 0.78}px ${FONT}`;
+            pen.textAlign = 'left';
+            pen.textBaseline = 'alphabetic';
+            labels.forEach(({ name, x }) => pen.fillText(names[name], x, labelY));
+        }
+
+        function setText(modules, text, color = 'white', wait = 0) {
+            if (text.length > modules.length) text = text.slice(0, modules.length).trimEnd();
+            modules.forEach((m, i) => m.set({ text: text[i] || ' ', color }, wait + Math.random() * 120));
+        }
+
+        let lastFrame = 0, animating = false;
+
+        function wake() {
+            if (animating) return;
+            animating = true;
+            lastFrame = performance.now();
+            requestAnimationFrame(frame);
+        }
+
+        function frame(time) {
+            const ms = Math.min(100, Math.max(0, time - lastFrame)); // a hidden tab pauses; don't jump
+            lastFrame = time;
+            let landed = 0, across = 0, busy = false;
+            for (const m of layout.modules) {
+                if (m.done && !m.next) continue;
+                const fell = m.advance(ms);
+                landed += fell;
+                across += fell * (m.x + m.w / 2);
+                drawModule(m);
+                busy = true;
+            }
+            if (landed && flapSound && $('soundToggle').checked && flapSound.context.state === 'running') {
+                flapSound.play(landed, (across / landed / layout.width) * 1.4 - 0.7);
+            }
+            if (busy) requestAnimationFrame(frame);
+            else animating = false;
+        }
+
+        // ─── WHAT THE BOARD SHOWS ───
+        // The board draws from this, never from the form, so half-typed input can't change it.
+        const shown = { airport: 'CHS', view: 'departures', flights: [], sample: true, zone: 'America/New_York' };
+        let page = 0;
+
+        function showSample(view) {
+            Object.assign(shown, { view, flights: flightsFrom(view, d => parseFlights(sampleData(d), d)) });
+        }
+
+        const directionsOf = view => view === 'all' ? ['departures', 'arrivals'] : [view];
+        const flightsFrom  = (view, get) => directionsOf(view).flatMap(get);
+
+        function renderBoard() {
+            if (!layout) return;
+            const now = wallNow(shown.zone);
+            const showDeparted = $('showDeparted').checked;
+            const showPrivate = $('showPrivate').checked;
+            const pick = () => shown.flights.filter(f => (showPrivate || !f.isPrivate) && isCurrent(f, now, showDeparted))
+                .sort((a, b) => a.scheduled - b.scheduled);
+            let current = pick();
+            if (shown.sample && current.length < 10) { showSample(shown.view); current = pick(); }
+
+            const perPage = layout.rows.length;
+            const pages = Math.max(1, Math.ceil(current.length / perPage));
+            page = Math.min(page, pages - 1);
+            const visible = current.slice(page * perPage, (page + 1) * perPage);
+
+            const viewName = { departures: 'DEPARTURES', arrivals: 'ARRIVALS', all: 'FLIGHTS' }[shown.view];
+            const city = cityName({ iata: shown.airport });
+            setText(layout.title.view, viewName, 'amber');
+            setText(layout.title.city, flapText(city));
+            setText(layout.title.clock, hhmm(now));
+            drawLabels(shown.view);
+
+            layout.airlineFaces = [...new Map(visible.map(f => [f.airline, { text: f.airline, code: f.code }])).values()];
+            layout.rows.forEach((row, i) => {
+                const f = visible[i];
+                const wait = i * 35; // the change runs down the board
+                const prefix = shown.view !== 'all' || !f ? '' : f.direction === 'arrivals' ? 'FR ' : 'TO ';
+                const place = f ? prefix + flapText(f.city) : i === 0 ? 'NO FLIGHTS' : '';
+                setText(row.time, f ? hhmm(f.scheduled) : '', 'white', wait);
+                setText(row.flight, f ? (f.flight.length > 7 ? f.flight.replace(' ', '') : f.flight) : '', 'amber', wait);
+                setText(row.city, place, 'white', wait);
+                setText(row.remark, f ? (layout.narrow ? f.remark.split(' ').slice(0, f.remark.startsWith('DELAYED') ? 1 : 2).join(' ') : f.remark) : '', f ? f.color : 'white', wait);
+                if (row.gate) setText(row.gate, f ? flapText(f.gate) : '', 'white', wait);
+                if (row.airline) row.airline.set(f ? { text: f.airline, code: f.code } : row.airline.blank, wait);
+            });
+
+            $('pager').hidden = pages === 1;
+            $('pageInfo').textContent = `${page + 1} / ${pages}`;
+            $('prevPage').disabled = page === 0;
+            $('nextPage').disabled = page === pages - 1;
+            updateTable(visible, `${viewName}, ${city}${shown.sample ? ' (sample data)' : ''}`);
+            wake();
+        }
+
+        function updateTable(flights, caption) {
+            $('tableCaption').textContent = caption;
+            $('tableBody').replaceChildren(...flights.map(f => {
+                const tr = document.createElement('tr');
+                const place = (f.direction === 'arrivals' ? 'From ' : 'To ') + f.city;
+                [hhmm(f.scheduled), f.airline, f.flight, place, f.gate, f.remark].forEach(text => {
+                    tr.appendChild(document.createElement('td')).textContent = text;
+                });
+                return tr;
+            }));
+        }
+
+        // ─── STATUS LINE ───
+        function setStatus(text, problem = false) {
+            $('status').textContent = text;
+            $('status').className = problem ? 'problem' : '';
+        }
+
+        function updateApiCallDisplay() {
+            $('apiCallCount').textContent = `${apiCallCount} API call${apiCallCount === 1 ? '' : 's'} this session`;
+            $('apiCallCount').className = apiCallCount >= API_WARN_THRESHOLD ? 'problem' : '';
+        }
+
+        // ─── LOADING ───
+        let apiCallCount = 0;
+        let lastApiLoad  = 0;      // when the API was last used, for rate limiting
+        let loadTimer    = null;   // a load waiting for the rate limit
+        let isLoading    = false;
+        let queuedLoad   = null;   // a request made while another was running
+        const flightCache = {};    // 'CHS:departures' → { flights, timestamp }
+
+        function cachedFlights(airport, direction) {
+            const entry = flightCache[`${airport}:${direction}`];
+            return entry && Date.now() - entry.timestamp < CACHE_TTL_MS ? entry.flights : null;
+        }
+
+        async function fetchFlights(airport, direction) {
+            const cached = cachedFlights(airport, direction);
+            if (cached) return cached;
+
+            apiCallCount++;
+            updateApiCallDisplay();
+            const params = new URLSearchParams({ limit: 100, [direction === 'arrivals' ? 'arr_iata' : 'dep_iata']: airport });
+            let response;
+            try {
+                response = await fetch(`${WORKER_URL}?${params}`);
+            } catch {
+                throw new Error('Could not reach the flight data service.');
+            }
+            if (response.status === 429) throw new Error('The flight data service is busy. Try again in a few minutes.');
+            if (!response.ok) throw new Error(`The flight data service failed (HTTP ${response.status}).`);
+            let data;
+            try {
+                data = await response.json();
+            } catch {
+                throw new Error('The flight data service sent an unreadable reply.');
+            }
+            // The Worker passes AviationStack errors on with HTTP 200, so look inside.
+            if (data.error) {
+                if (data.error.code === 'usage_limit_reached') throw new Error('The monthly flight data allowance is used up.');
+                throw new Error(`The flight data service refused the request (${data.error.code || 'unknown reason'}).`);
+            }
+            const flights = parseFlights(data, direction);
+            flightCache[`${airport}:${direction}`] = { flights, timestamp: Date.now() };
+            return flights;
+        }
+
+        function requestLoad(airport = $('airportCode').value.trim().toUpperCase(), view = $('flightType').value) {
+            clearTimeout(loadTimer);
+            if (!AIRPORT_CODE_RE.test(airport)) {
+                setStatus('Enter a 3-letter airport code, such as CHS or FRA.', true);
+                return;
+            }
+            if (isLoading) { queuedLoad = [airport, view]; return; }
+            const needsApi = directionsOf(view).some(d => !cachedFlights(airport, d));
+            const wait = lastApiLoad + RATE_LIMIT_MS - Date.now();
+            if (needsApi && wait > 0) {
+                setStatus(`Loading ${airport} in ${Math.ceil(wait / 1000)} seconds…`);
+                loadTimer = setTimeout(() => requestLoad(airport, view), wait);
+                return;
+            }
+            if (needsApi) lastApiLoad = Date.now();
+            load(airport, view);
+        }
+
+        async function load(airport, view) {
+            isLoading = true;
+            setStatus(`Loading ${airport}…`);
+            const directions = directionsOf(view);
+            const results = await Promise.allSettled(directions.map(d => fetchFlights(airport, d)));
+            const good    = results.filter(r => r.status === 'fulfilled');
+            const failure = results.find(r => r.status === 'rejected');
+            isLoading = false;
+
+            if (good.length) {
+                const flights = good.flatMap(r => r.value);
+                const zone = flights.find(f => f.timeZone)?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+                Object.assign(shown, { airport, view, flights, zone, sample: false });
+                page = 0;
+                renderBoard();
+            }
+            if (!failure) {
+                const oldest = Math.min(...directions.map(d => flightCache[`${airport}:${d}`].timestamp));
+                setStatus(`Updated ${hhmm(wallNow(shown.zone) - (Date.now() - oldest))}`);
+            } else if (good.length) {
+                const missing = directions[results.indexOf(failure)];
+                setStatus(`Could not load ${missing}. ${failure.reason.message}`, true);
+            } else { // keep the last good board up rather than replacing it with an error
+                setStatus(failure.reason.message, true);
+            }
+
+            if (queuedLoad) { const next = queuedLoad; queuedLoad = null; requestLoad(...next); }
+        }
+
+        // ─── CONTROLS ───
+        $('loadBtn').addEventListener('click', () => requestLoad());
+        $('airportCode').addEventListener('keydown', e => { if (e.key === 'Enter') requestLoad(); });
+
+        $('flightType').addEventListener('change', () => {
+            page = 0;
+            if (shown.sample && !isLoading) { showSample($('flightType').value); renderBoard(); }
+            else requestLoad(isLoading ? undefined : shown.airport); // arrivals and departures are separate data
+        });
+        $('showDeparted').addEventListener('change', () => { page = 0; renderBoard(); });
+        $('showPrivate').addEventListener('change', () => { page = 0; renderBoard(); });
+        $('prevPage').addEventListener('click', () => { page--; renderBoard(); });
+        $('nextPage').addEventListener('click', () => { page++; renderBoard(); });
+
+        let autoRefreshTimer = null;
+        $('autoRefreshToggle').addEventListener('change', e => {
+            clearInterval(autoRefreshTimer);
+            if (e.target.checked) autoRefreshTimer = setInterval(() => {
+                if (!shown.sample) requestLoad(shown.airport, shown.view);
             }, REFRESH_INTERVAL_MS);
-        }
-
-        function stopAutoRefresh() {
-            if (autoRefreshTimer) {
-                clearInterval(autoRefreshTimer);
-                autoRefreshTimer = null;
-            }
-        }
-
-        function updateRefreshInfo() {
-            const el     = document.getElementById('refreshInfo');
-            const toggle = document.getElementById('autoRefreshToggle');
-            el.textContent = toggle.checked ? '(30 min)' : '';
-        }
-
-        // ─── SHOW IN-AIR TOGGLE ───
-        document.getElementById('showInAir').addEventListener('change', () => {
-            if (!isShowingDemo && previousFlightData.length > 0) {
-                const filtered = filterFlights(previousFlightData);
-                filtered.sort(flightSortComparator);
-                renderFlights(filtered, false);
-            }
         });
 
-        // ─── CLOCK ───
-        function updateClock() {
-            const now = new Date();
-            document.getElementById('digitalClock').textContent =
-                now.getHours().toString().padStart(2, '0') + ':' +
-                now.getMinutes().toString().padStart(2, '0') + ':' +
-                now.getSeconds().toString().padStart(2, '0');
+        $('soundToggle').addEventListener('change', enableSound);
+        document.addEventListener('click', enableSound);
+        document.addEventListener('keydown', enableSound);
 
-            if (!document.getElementById('timezoneInfo').textContent) {
-                try {
-                    const tz   = Intl.DateTimeFormat().resolvedOptions().timeZone;
-                    const abbr = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' })
-                        .formatToParts(now)
-                        .find(p => p.type === 'timeZoneName')?.value || tz;
-                    document.getElementById('timezoneInfo').textContent = `${tz} (${abbr})`;
-                } catch {
-                    // Silently ignore — timezone display is non-critical
-                }
-            }
-        }
-
-        // ─── ENTER KEY ───
-        document.getElementById('airportCode').addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') loadFlights();
+        $('fullscreenBtn').hidden = !document.fullscreenEnabled;
+        $('fullscreenBtn').addEventListener('click', () => {
+            if (document.fullscreenElement) document.exitFullscreen();
+            else document.documentElement.requestFullscreen();
         });
 
-        // ─── CLEANUP ON UNLOAD ───
-        window.addEventListener('beforeunload', stopAutoRefresh);
+        let idleTimer = null;
+        function noteActivity() {
+            document.body.classList.remove('idle');
+            clearTimeout(idleTimer);
+            if (document.fullscreenElement) {
+                idleTimer = setTimeout(() => document.body.classList.add('idle'), 5000);
+            }
+        }
+        ['pointermove', 'pointerdown', 'keydown', 'fullscreenchange'].forEach(type => document.addEventListener(type, noteActivity));
+        document.addEventListener('fullscreenchange', () => {
+            $('fullscreenBtn').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+        });
 
-        // ─── INIT ───
-        updateClock();
-        setInterval(updateClock, 1000);
+        // ─── START ───
+        function everyMinute() {
+            renderBoard();
+            setTimeout(everyMinute, MINUTE - Date.now() % MINUTE + 50);
+        }
+
+        // The first letters are drawn once and reused, so wait (briefly) for the font.
+        Promise.race([
+            document.fonts.load("700 40px 'Roboto Condensed'"),
+            new Promise(resolve => setTimeout(resolve, 2500))
+        ]).catch(() => {}).then(() => {
+            buildLayout();
+            everyMinute();
+            let resizeTimer = null;
+            new ResizeObserver(() => {
+                clearTimeout(resizeTimer);
+                resizeTimer = setTimeout(() => {
+                    const ratio = window.devicePixelRatio || 1;
+                    if (canvas.width === Math.round($('boardArea').clientWidth * ratio) &&
+                        canvas.height === Math.round($('boardArea').clientHeight * ratio)) return;
+                    buildLayout();
+                    renderBoard();
+                }, 200);
+            }).observe($('boardArea'));
+        });
+        setStatus('Sample data. Enter an airport code for live flights.');
         detectLocationAndSuggestAirports();
-        setupAutoRefresh();
-        renderFlights(getDemoFlights(), true);
     </script>
 </body>
 </html>
