@@ -938,14 +938,16 @@
             const cached = cachedFlights(airport, direction);
             if (cached) return cached;
 
-            apiCallCount++;
-            updateApiCallDisplay();
             const params = new URLSearchParams({ [direction === 'arrivals' ? 'arr_iata' : 'dep_iata']: airport });
             let response;
             try {
                 response = await fetch(`${WORKER_URL}?${params}`);
             } catch {
                 throw new Error('Could not reach the flight data service.');
+            }
+            if (!['cache', 'stale'].includes(response.headers.get('X-Source'))) { // shared results are free
+                apiCallCount++;
+                updateApiCallDisplay();
             }
             if (response.status === 429) throw new Error('The flight data service is busy. Try again in a few minutes.');
             if (!response.ok) throw new Error(`The flight data service failed (HTTP ${response.status}).`);
