@@ -30,7 +30,7 @@ A live flight information display board for any airport, designed to be shown on
 | Fonts | Google Fonts | Roboto Condensed Bold |
 | Flight Data | AviationStack API (Free tier) | 100 requests/month (official pricing page, checked December 2026) |
 | Sound | Web Audio API | Every click is synthesised; there are no audio files |
-| API Proxy | Cloudflare Worker `aviationstack-proxy` | Adds the API key. Forwards only `dep_iata`, `arr_iata` and `limit` |
+| API Proxy | Cloudflare Worker `aviationstack-proxy` | Adds the API key and shares each result between all visitors for 25 minutes (KV namespace `flightboard-cache`, bound as `FLIGHT_CACHE`). Source: `worker/aviationstack-proxy.js` |
 | Airline Logos | Kiwi.com Images API | Free, no key — `https://images.kiwi.com/airlines/128x128/{IATA}.png` |
 | Hosting | GitHub Pages | https://flightboard.chs-consulting.com |
 | Version Control | GitHub Desktop | Chris uses GUI — do NOT suggest CLI git |
@@ -65,10 +65,11 @@ A live flight information display board for any airport, designed to be shown on
 - ✅ Regional flights shown under the airline on the ticket (OH5390 appears as AA 5390)
 - ✅ Delays of 15 minutes or more show the new time
 - ✅ "Show departed" adds flights that have left to the departures view (off by default)
-- ✅ "Military / Gen Aviation" checkbox (on by default) shows or hides flights with no airline code, plus NetJets and Flexjet
+- ✅ "Military / Gen Aviation" checkbox (on by default) shows or hides flights with no airline code, plus NetJets, Flexjet and Jet Linx
 - ✅ Page buttons when there are more flights than rows
 - ✅ Full screen mode hides the controls and pointer after 5 seconds
 - ✅ Nearest-airport suggestions from the browser's location
+- ✅ Results shared between all visitors for 25 minutes; if the API refuses, results up to 24 hours old are used and "Updated" shows their real time
 - ✅ 5-minute in-memory cache, 10-second gap between API loads
 - ✅ Auto-refresh toggle (default OFF), every 30 minutes when ON
 - ✅ XX flights displayed as "Military / Gen Aviation" (Charleston-specific context)
@@ -101,6 +102,7 @@ flightboard/
   index.html     ← Complete application (renamed from airport-ticker.html in Chat 1) ✅
   .gitignore     ← Excludes .DS_Store
   README.md      ← Basic project description
+  worker/        ← Reference copy of the Cloudflare Worker. Pushing does NOT deploy it: paste it into the Cloudflare editor
 ```
 
 **Deleted:**
@@ -160,9 +162,9 @@ flightboard/
 
 ---
 
-## Immediate Next Steps (In Priority Order)
+## Immediate Next Steps
 
-1. Restrict the Worker to the board's own site and cache its answers, so strangers can't use up the quota
+None outstanding. See the Task Tracker in Notion.
 
 ---
 

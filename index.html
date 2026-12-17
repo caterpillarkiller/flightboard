@@ -171,8 +171,8 @@
 
     <script>
         // ─── CONFIG ───
-        // The API key is a secret in the Cloudflare Worker and never appears here. The Worker
-        // forwards only dep_iata, arr_iata and limit, so paging and status filters do nothing.
+        // The API key is a secret in the Cloudflare Worker and never appears here. The Worker also
+        // shares each result between all visitors for 25 minutes. Its source: worker/
         const WORKER_URL = 'https://aviationstack-proxy.mute-bar-c9e9.workers.dev';
 
         const MINUTE              = 60 * 1000;
@@ -379,6 +379,10 @@
             const shared  = raw.flight?.codeshared;
             const apiName = (shared ? shared.airline_name : raw.airline?.name) || '';
             const ownCode = ((shared ? shared.airline_iata : raw.airline?.iata) || '').toUpperCase();
+            // Jet Linx, a private operator, arrives under Japan Airlines' code. JTL gives it away.
+            const callsign = (shared ? shared.flight_icao : raw.flight?.icao) || '';
+            if (ownCode === 'JL' && /^JTL/i.test(callsign)) return parseFlight({ ...raw, airline: { name: 'Jet Linx' },
+                flight: { icao: callsign.toUpperCase() } }, direction);
             const number  = (shared ? shared.flight_number : raw.flight?.number) || '';
             const code    = brandCodes[apiName.toLowerCase()] || ownCode;
 
@@ -936,7 +940,7 @@
 
             apiCallCount++;
             updateApiCallDisplay();
-            const params = new URLSearchParams({ limit: 100, [direction === 'arrivals' ? 'arr_iata' : 'dep_iata']: airport });
+            const params = new URLSearchParams({ [direction === 'arrivals' ? 'arr_iata' : 'dep_iata']: airport });
             let response;
             try {
                 response = await fetch(`${WORKER_URL}?${params}`);
@@ -957,7 +961,9 @@
                 throw new Error(`The flight data service refused the request (${data.error.code || 'unknown reason'}).`);
             }
             const flights = parseFlights(data, direction);
-            flightCache[`${airport}:${direction}`] = { flights, timestamp: Date.now() };
+            // The Worker may send a shared result, so the flights can be older than this request.
+            const fetchedAt = Number(response.headers.get('X-Fetched-At')) || Date.now();
+            flightCache[`${airport}:${direction}`] = { flights, timestamp: Date.now(), fetchedAt };
             return flights;
         }
 
@@ -996,7 +1002,7 @@
                 renderBoard();
             }
             if (!failure) {
-                const oldest = Math.min(...directions.map(d => flightCache[`${airport}:${d}`].timestamp));
+                const oldest = Math.min(...directions.map(d => flightCache[`${airport}:${d}`].fetchedAt));
                 setStatus(`Updated ${hhmm(wallNow(shown.zone) - (Date.now() - oldest))}`);
             } else if (good.length) {
                 const missing = directions[results.indexOf(failure)];
